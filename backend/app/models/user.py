@@ -1,4 +1,5 @@
 """Users, roles, permissions and student profile data."""
+from flask import current_app
 from flask_login import UserMixin
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -50,7 +51,8 @@ class User(UserMixin, db.Model, TimestampMixin, SoftDeleteMixin):
 
     # ---- password handling ----
     def set_password(self, raw: str) -> None:
-        self.password_hash = generate_password_hash(raw, method="pbkdf2:sha256:600000")
+        method = current_app.config.get("PASSWORD_HASH_METHOD", "pbkdf2:sha256:600000")
+        self.password_hash = generate_password_hash(raw, method=method)
 
     def check_password(self, raw: str) -> bool:
         return check_password_hash(self.password_hash, raw)

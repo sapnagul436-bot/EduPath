@@ -34,9 +34,11 @@ def create_app(config_name: str | None = None) -> Flask:
         return jsonify(success=False, error={"code": "unauthenticated", "message": "Authentication required."}), 401
 
     from .auth import bp as auth_bp
+    from .opportunities import bp as opportunities_bp
+    from .organizations import bp as organizations_bp
     from .students import bp as students_bp
     from .universities import bp as academic_bp
-    for bp in (auth_bp, academic_bp, students_bp):
+    for bp in (auth_bp, academic_bp, students_bp, opportunities_bp, organizations_bp):
         app.register_blueprint(bp)
 
     @app.get("/api/v1/health")

@@ -18,6 +18,9 @@ def _get_or_create(model, names):
     return out
 
 
+get_or_create_named = _get_or_create  # public alias, reused by the opportunity service
+
+
 def set_skills(profile, names):
     profile.skills = _get_or_create(Skill, names)
 

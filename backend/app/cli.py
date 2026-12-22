@@ -36,6 +36,14 @@ def register_cli(app):
         seed_categories()
         click.echo("Core data ready.")
 
+    @app.cli.command("expire-opportunities")
+    def expire_opportunities():
+        """Mark published opportunities past their deadline as expired (schedule daily)."""
+        from .services.opportunities import expire_overdue
+        ids = expire_overdue()
+        db.session.commit()
+        click.echo(f"Expired {len(ids)} opportunities.")
+
     @app.cli.command("create-superadmin")
     @click.option("--email", required=True)
     @click.option("--name", default="Super Admin")

@@ -66,6 +66,9 @@ class Opportunity(db.Model, TimestampMixin, SoftDeleteMixin):
         db.Index("ix_opp_status_deadline", "status", "deadline"),
         db.CheckConstraint("min_cgpa IS NULL OR (min_cgpa >= 0 AND min_cgpa <= 4)", name="ck_opp_min_cgpa"),
         db.CheckConstraint("max_cgpa IS NULL OR (max_cgpa >= 0 AND max_cgpa <= 4)", name="ck_opp_max_cgpa"),
+        # Defence in depth: the database itself refuses a published-but-unverified row.
+        db.CheckConstraint("publication_status <> 'published' OR verification_status = 'verified'",
+                           name="ck_opp_published_requires_verified"),
     )
 
     id = db.Column(db.Integer, primary_key=True)

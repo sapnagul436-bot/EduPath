@@ -10,6 +10,14 @@ from app.services.rbac import seed_roles_and_permissions
 @pytest.fixture()
 def app():
     app = create_app("testing")
+
+    @app.teardown_request
+    def _forget_login_user(exc):
+        # The fixture keeps one app context open, so ``g`` outlives requests and Flask-Login's cached
+        # user would leak between test clients. In production each request has its own ``g``.
+        from flask import g
+        g.pop("_login_user", None)
+
     with app.app_context():
         db.create_all()
         seed_roles_and_permissions()

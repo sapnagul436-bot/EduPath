@@ -23,18 +23,67 @@ Status key: ✅ done and tested · 🟡 partly done · ⬜ not started. Only ite
 | 3 | Authentication and authorization | ✅ | Register (student/org), login, logout, me, reset, change password, lockout, RBAC decorators, audit log |
 | 4 | Academic structure | ✅ API | CRUD + soft delete + university scoping. Admin UI pending |
 | 5 | Student profile | ✅ API | Profile, skills, interests, completion. UI pending |
-| 6 | Opportunity management | ⬜ | Models exist; lifecycle API, search/filter, review workflow not written |
+| 6 | Opportunity management | ✅ API | Create/edit/delete, full review workflow with history + audit, org verification gate, search/filter/sort/paginate, DB-level publish guard. See "Phase 6 details" below. No UI yet |
 | 7 | Main frontend | ⬜ | |
 | 8 | AI recommendation engine | ✅ | `ai_engine/` — 135 tests |
-| 9 | Recommendation API integration | ⬜ | Model→engine adapters (`to_engine_input`) exist and are contract-tested |
+| 9 | Recommendation API integration | 🟡 | Adapters (`to_engine_input`) are contract-tested. The engine is already used in Phase 6 for `sort=relevance`, per-student eligibility on opportunity detail, and related opportunities. Dedicated `/recommendations` endpoints, logging and feedback not started |
 | 10 | AI assistant | ⬜ | |
 | 11 | Application tracking | ⬜ | Models only |
-| 12 | Notifications | ⬜ | Model with dedupe key only |
+| 12 | Notifications | 🟡 | Model with dedupe key, plus `services/notifications.notify()` used for organization approve/reject/publish and organization verification. List/unread/mark-read API, deadline and relevance alerts, email delivery not started |
 | 13 | Admin dashboard / analytics | ⬜ | |
 | 14 | Streamlit app | ⬜ | |
 | 15 | Integration, seed data (5 unis, 20+ programmes, 15+ students, 30+ opportunities) | ⬜ | `flask seed-core` seeds roles, permissions, 20 categories |
 | 16 | Security and E2E tests | 🟡 | Auth/RBAC/scoping covered; CSRF is on in production config but disabled in tests |
 | 17 | Docs, Docker, OpenAPI | ⬜ | |
 
+## Phase 6 details — opportunity management (verified by tests)
+
+Test status: **277 passed** (155 from earlier phases, unchanged, + 122 new), run with deprecation warnings as errors.
+New tests: `test_opportunities_workflow.py` (50), `test_opportunities_search.py` (53), `test_opportunity_service.py` (13), `test_organizations.py` (5), `test_migrations.py` (1, real Alembic upgrade/downgrade/upgrade on SQLite).
+
+### Workflow (`services/opportunities.py`, table `TRANSITIONS`)
+```
+draft ─submit→ pending_review ─start_review→ under_review ─verify→ verified ─approve→ approved ─publish→ published ─archive→ archived
+  ↑ withdraw ───┘                    └────────── reject (needs a note; any review stage) ──────────→ rejected ─submit→ …
+published ─deadline passes + `flask expire-opportunities`→ expired ─archive→ archived
+```
+| Action | Permission | Notes |
+|---|---|---|
+| submit / withdraw | `opportunity.create` + owner or in-scope staff | submit needs description ≥ 20 chars, no past deadline; **organizations must be verified** |
+| start_review, verify | `opportunity.review` + in scope | verify needs an official `source_url`; optional separate-verifier rule |
+| approve | `opportunity.approve` + in scope | |
+| reject | review or approve + in scope | note ≥ 3 chars; history kept; owner may edit and resubmit |
+| publish, archive | `opportunity.publish` + in scope | publish requires `approved` **and** verified, source URL, deadline not passed |
+
+Editing: owners (organizations) may edit `draft`, `pending_review`, `rejected`. Staff in scope may edit any non-archived/expired state. A *material* edit (anything except summary, keywords, subcategory) to a verified/approved/published opportunity sends it back to `pending_review`, clears verification, and unpublishes it. No-op patches change nothing and write no history.
+
+### Scoping rules (chosen by me — please confirm)
+- Super admin: everything. University admin / reviewer with a university: opportunities they own (`owner_university_id`) **plus** organization submissions restricted *only* to their university. Reviewer without a university ("global"): the un-owned queue (all organization submissions). Organization: its own.
+- Consequence: an organization opportunity open to all universities can be published only by a super administrator (global reviewers lack `opportunity.publish`).
+- A university-scoped staff member may restrict eligibility only to their own university (or leave it open to all) and may reference only their own university's departments/programmes.
+- Drafts/in-review items are invisible (404, not 403) outside scope. Published items are public, including to students of other universities — eligibility is reported, not hidden.
+
+### Endpoints (all under `/api/v1`)
+`GET /opportunity-categories` · `GET /opportunities` (public search) · `GET /opportunities/manage` (role-scoped) · `GET/PATCH/DELETE /opportunities/<id>` · `GET /opportunities/<id>/related` · `GET /opportunities/<id>/history` · `POST /opportunities` · `POST /opportunities/<id>/{submit,withdraw,start_review,verify,approve,reject,publish,archive}` · `GET /organizations/me` · `POST /organizations/me/verification` · `GET /organizations` · `POST /organizations/<id>/{verify,reject}` (super admin only).
+Search filters: `q` (title, provider, summary, description, keywords), `provider`, `category` (slug), `university_id`, `department_id`, `programme_id`, `degree_level`, `semester`, `cgpa`, `open_to_all`, `location`, `location_type`, `deadline_from/to`, `skills` (any), `sort=latest|deadline|relevance`, `page`, `per_page` (≤100); manage adds `status`, `verification_status`, `mine`. Responses use the `{success, data, meta}` / `{success:false, error:{code,message,details}}` envelope. Unknown query params are ignored; unknown JSON body fields are rejected (blocks mass assignment of `status`, `verification_status`, etc.).
+
+### Schema change
+Migration `b7c1d2e3f4a5`: CHECK `publication_status <> 'published' OR verification_status = 'verified'` on `opportunities`, so even a code bug or manual SQL cannot store a published-but-unverified row (tested).
+
+### Changes to earlier code (all tests from earlier phases still pass)
+- `User.set_password` reads `PASSWORD_HASH_METHOD` from config (production default unchanged: PBKDF2-SHA256, 600k iterations; test config uses 1000 for speed).
+- `profiles.get_or_create_named` public alias added (reused for opportunity skills).
+- Test-only: `conftest` clears Flask-Login's cached user after each request (the fixture's long-lived app context otherwise leaks the first logged-in user between test clients).
+
+### Known limitations / not done in Phase 6
+- **MySQL 8 untested.** Migrations and tests run on SQLite only (no MySQL server or Docker daemon in this environment). The CHECK constraint needs MySQL ≥ 8.0.16 to be enforced.
+- **Expiry needs a scheduler.** `flask expire-opportunities` must be run daily (cron / Task Scheduler). Until then, expired items are already hidden from public search by deadline, but their `status` stays `published`.
+- `sort=relevance` scores at most the 500 newest matching opportunities (`meta.relevance_truncated` is set when more exist) and needs a signed-in student; otherwise it falls back to `latest` with `meta.relevance_applied=false`. Relevance and "related" use text/skill similarity from the rule-based engine, not a trained model.
+- List endpoints do one extra small query per item for required/preferred skills (N+1); fine at `per_page ≤ 100`, not optimised.
+- Search uses `LIKE` (no full-text index); fine for thousands of rows, not for millions.
+- No notification for staff when something enters their review queue, no email delivery, no UI, no OpenAPI document yet (Phase 17).
+- Category management endpoints (create/disable) and organization profile editing are not built; categories are seeded by `flask seed-core`.
+- A rejected opportunity's verification is marked `rejected`; reviewers cannot "un-reject" without the owner resubmitting.
+
 ## Next up
-Phase 6: opportunity service and API (create/edit, status transitions with review history, "no publish unless verified" rule, search/filter/pagination), then phase 9 (recommendation endpoints).
+Phase 9 (recommendation endpoints, logging, feedback) or Phase 11 (saved opportunities + application tracker); then seed data (Phase 15) so the frontend has something to show.

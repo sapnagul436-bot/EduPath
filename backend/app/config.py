@@ -39,6 +39,11 @@ class Config:
     CORS_ORIGINS = [o.strip() for o in os.environ.get("CORS_ORIGINS", "").split(",") if o.strip()]
     PASSWORD_RESET_MAX_AGE_SECONDS = int(os.environ.get("PASSWORD_RESET_MAX_AGE_SECONDS", "3600"))
     PASSWORD_MIN_LENGTH = 8
+    PASSWORD_HASH_METHOD = "pbkdf2:sha256:600000"
+
+    # When true, the person who verifies an opportunity must not be its creator
+    # (super administrators are exempt). Off by default so a one-admin university can operate.
+    OPPORTUNITY_SEPARATE_VERIFIER = _bool("OPPORTUNITY_SEPARATE_VERIFIER", False)
 
     MAIL_ENABLED = _bool("MAIL_ENABLED", False)
     MAIL_SERVER = os.environ.get("MAIL_SERVER", "")
@@ -62,6 +67,7 @@ class DevelopmentConfig(Config):
 class TestingConfig(Config):
     TESTING = True
     SECRET_KEY = "testing-secret-key"
+    PASSWORD_HASH_METHOD = "pbkdf2:sha256:1000"  # test speed only; production keeps 600k iterations
     SQLALCHEMY_DATABASE_URI = "sqlite://"
     SQLALCHEMY_ENGINE_OPTIONS = {"connect_args": {"check_same_thread": False}}
     WTF_CSRF_ENABLED = False
