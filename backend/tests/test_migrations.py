@@ -33,8 +33,43 @@ def test_upgrade_downgrade_upgrade_and_published_requires_verified(tmp_path):
     c.commit()
     c.close()
 
+    def columns():
+        conn = sqlite3.connect(path)
+        try:
+            return {r[1] for r in conn.execute("pragma table_info(opportunities)")}
+        finally:
+            conn.close()
+
+    def ddl_now():
+        conn = sqlite3.connect(path)
+        try:
+            return conn.execute("select sql from sqlite_master where name='opportunities'").fetchone()[0]
+        finally:
+            conn.close()
+
+    # head = c8d2e4f6a7b9 (related_interests); one step down keeps the CHECK constraint
+    assert "related_interests" in columns()
     assert flask(url, "db", "downgrade").returncode == 0
-    c = sqlite3.connect(path)
-    assert "ck_opp_published_requires_verified" not in c.execute("select sql from sqlite_master where name='opportunities'").fetchone()[0]
-    c.close()
+    assert "related_interests" not in columns()
+    assert "ck_opp_published_requires_verified" in ddl_now()
+
+    # second step down removes the constraint (b7c1d2e3f4a5)
+    assert flask(url, "db", "downgrade").returncode == 0
+    assert "ck_opp_published_requires_verified" not in ddl_now()
+
+    # and back up to head: both restored, and the row inserted earlier survived the whole cycle
     assert flask(url, "db", "upgrade").returncode == 0
+    assert "related_interests" in columns()
+    assert "ck_opp_published_requires_verified" in ddl_now()
+    c = sqlite3.connect(path)
+    assert c.execute("select count(*) from opportunities").fetchone()[0] == 1
+    c.close()
+
+
+def test_single_alembic_head():
+    """Two heads would break `flask db upgrade`; guard against merge-induced branching."""
+    r = flask("sqlite://", "db", "heads")
+    assert r.returncode == 0, r.stderr[-800:]
+    heads = [ln for ln in (r.stdout + r.stderr).splitlines() if "(head)" in ln]
+    assert len(heads) == 1, heads
+    assert "c8d2e4f6a7b9" in heads[0]

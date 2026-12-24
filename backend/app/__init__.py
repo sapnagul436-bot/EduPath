@@ -42,6 +42,7 @@ def create_app(config_name: str | None = None) -> Flask:
         app.register_blueprint(bp)
 
     @app.get("/api/v1/health")
+    @app.get("/api/health")  # alias for the retired FastAPI prototype's path
     @csrf.exempt
     def health():
         db.session.execute(db.text("SELECT 1"))

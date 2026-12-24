@@ -4,6 +4,19 @@ from .base import (OpportunityStatus, PublicationStatus, SoftDeleteMixin, Status
                    TimestampMixin, VerificationStatus, utcnow)
 
 
+def _csv_list(value):
+    return [v.strip() for v in (value or "").split(",") if v.strip()]
+
+
+def _dedupe_ci(items):
+    seen, out = set(), []
+    for i in items:
+        if i.lower() not in seen:
+            seen.add(i.lower())
+            out.append(i)
+    return out
+
+
 class OpportunityCategory(db.Model):
     __tablename__ = "opportunity_categories"
     id = db.Column(db.Integer, primary_key=True)
@@ -97,6 +110,7 @@ class Opportunity(db.Model, TimestampMixin, SoftDeleteMixin):
     financial_support = db.Column(db.String(255))
     language_requirements = db.Column(db.String(255))
     keywords = db.Column(db.Text)  # comma separated
+    related_interests = db.Column(db.Text)  # comma separated; interest tags used for student-interest matching
 
     status = db.Column(db.String(20), nullable=False, default=OpportunityStatus.DRAFT, index=True)
     verification_status = db.Column(db.String(20), nullable=False, default=VerificationStatus.UNVERIFIED, index=True)
@@ -156,7 +170,8 @@ class Opportunity(db.Model, TimestampMixin, SoftDeleteMixin):
             "publication_status": self.publication_status,
             "verification_status": self.verification_status,
             "status": self.status,
-            "keywords": [k.strip() for k in (self.keywords or "").split(",") if k.strip()],
+            # related interests feed the engine's interest matching through its keyword channel
+            "keywords": _dedupe_ci(_csv_list(self.keywords) + _csv_list(self.related_interests)),
             "published_at": self.published_at.isoformat() if self.published_at else None,
         }
 
@@ -185,6 +200,7 @@ class Opportunity(db.Model, TimestampMixin, SoftDeleteMixin):
                 "required_documents": self.required_documents, "benefits": self.benefits,
                 "financial_support": self.financial_support,
                 "language_requirements": self.language_requirements,
+                "keywords": _csv_list(self.keywords), "related_interests": _csv_list(self.related_interests),
                 "eligible_university_ids": [e.university_id for e in self.eligible_universities],
                 "eligible_department_ids": [e.department_id for e in self.eligible_departments],
                 "eligible_programme_ids": [e.programme_id for e in self.eligible_programmes],

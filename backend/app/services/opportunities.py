@@ -123,7 +123,7 @@ TRANSITIONS = {
 EDITABLE_BY_OWNER = {S.DRAFT, S.PENDING_REVIEW, S.REJECTED}
 EDITABLE_BY_STAFF = {S.DRAFT, S.PENDING_REVIEW, S.UNDER_REVIEW, S.VERIFIED, S.APPROVED, S.PUBLISHED, S.REJECTED}
 REVERT_ON_EDIT = {S.VERIFIED, S.APPROVED, S.PUBLISHED}
-NON_MATERIAL = {"summary", "keywords", "subcategory"}  # edits to these never invalidate verification
+NON_MATERIAL = {"summary", "keywords", "related_interests", "subcategory"}  # edits to these never invalidate verification
 
 
 def _authorize(user, opp, action):
@@ -274,11 +274,12 @@ def apply_fields(user, opp, fields: dict) -> set[str]:
     if opp.start_date and opp.end_date and opp.end_date < opp.start_date:
         raise WorkflowError("end_date cannot be before start_date.", 422, "validation_error")
 
-    if "keywords" in fields:
-        new = profiles.csv(fields["keywords"] or [])
-        if new != opp.keywords:
-            opp.keywords = new
-            changed.add("keywords")
+    for tag_field in ("keywords", "related_interests"):
+        if tag_field in fields:
+            new = profiles.csv(fields[tag_field] or [])
+            if new != getattr(opp, tag_field):
+                setattr(opp, tag_field, new)
+                changed.add(tag_field)
 
     if "required_skills" in fields or "preferred_skills" in fields:
         cur_req, cur_pref = opp.skills_by_flag() if opp.id else ([], [])
@@ -546,7 +547,8 @@ def build_query(user, p, mode):
         like = _like(p.q.strip())
         q = q.filter(or_(Opportunity.title.ilike(like, escape="\\"), Opportunity.provider_name.ilike(like, escape="\\"),
                          Opportunity.summary.ilike(like, escape="\\"), Opportunity.description.ilike(like, escape="\\"),
-                         Opportunity.keywords.ilike(like, escape="\\")))
+                         Opportunity.keywords.ilike(like, escape="\\"),
+                         Opportunity.related_interests.ilike(like, escape="\\")))
     if p.provider:
         q = q.filter(Opportunity.provider_name.ilike(_like(p.provider.strip()), escape="\\"))
     if p.category:

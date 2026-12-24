@@ -6,6 +6,7 @@ An AI-Powered University Opportunity Discovery and Personalized Guidance Platfor
 ## Layout
 - `backend/` – Flask API (`backend/app`), migrations, tests, `run.py`
 - `ai_engine/` – independent, rule-based recommendation engine (no Flask/DB dependency); see its README
+- `legacy/fastapi_prototype/` – archived, unmodified FastAPI prototype (not part of EduPath; see its README and [docs/INTEGRATION_AUDIT.md](docs/INTEGRATION_AUDIT.md))
 - `streamlit_app/`, `frontend/`, `database/`, `docker/` – planned
 
 ## Quick start (Windows PowerShell)

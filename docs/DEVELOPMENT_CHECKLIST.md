@@ -11,7 +11,7 @@ Status key: ✅ done and tested · 🟡 partly done · ⬜ not started. Only ite
 | Config / deps / tests / docs | `.gitignore` (Python template) and a 2-line README only |
 
 ### Changes to existing files, and why
-- `backend/models/student.py` → `backend/app/schemas/legacy_student_profile.py` and `backend/models/opportunity.py` → `backend/app/schemas/legacy_opportunity.py` (`git mv`, content unchanged). They are Pydantic validators, so they belong under `schemas/`, not `models/` (which now holds SQLAlchemy models). They use single department/degree strings, semester and CGPA as required fields; the new schema is relational and those fields are optional. They are kept for reference and are not imported.
+- `backend/models/student.py` and `backend/models/opportunity.py` (Pydantic validators) were first moved with `git mv` to `backend/app/schemas/legacy_*.py`. After `main` gained Raheela's FastAPI prototype that uses the same files, they were archived **verbatim** (with the rest of the prototype) under `legacy/fastapi_prototype/` and the unused `legacy_*` copies removed. See `docs/INTEGRATION_AUDIT.md`.
 - Four 1-byte placeholder files removed: they would clash with the real folders on case-insensitive Windows, and `Ai recommendation` is not a valid Python package name.
 
 ## Phases
@@ -38,7 +38,7 @@ Status key: ✅ done and tested · 🟡 partly done · ⬜ not started. Only ite
 
 ## Phase 6 details — opportunity management (verified by tests)
 
-Test status: **277 passed** (155 from earlier phases, unchanged, + 122 new), run with deprecation warnings as errors.
+Test status at the end of Phase 6: **277 passed** (155 from earlier phases + 122 new). Current total after integration: 328 (see Integration section).
 New tests: `test_opportunities_workflow.py` (50), `test_opportunities_search.py` (53), `test_opportunity_service.py` (13), `test_organizations.py` (5), `test_migrations.py` (1, real Alembic upgrade/downgrade/upgrade on SQLite).
 
 ### Workflow (`services/opportunities.py`, table `TRANSITIONS`)
@@ -84,6 +84,21 @@ Migration `b7c1d2e3f4a5`: CHECK `publication_status <> 'published' OR verificati
 - No notification for staff when something enters their review queue, no email delivery, no UI, no OpenAPI document yet (Phase 17).
 - Category management endpoints (create/disable) and organization profile editing are not built; categories are seeded by `flask seed-core`.
 - A rejected opportunity's verification is marked `rejected`; reviewers cannot "un-reject" without the owner resubmitting.
+
+## Integration of `main` (branch `integration/main-into-foundation`)
+
+Status: ✅ merged and tested on the integration branch. **Not merged into `main`** (needs owner approval).
+
+- [x] Audited PR #2 / #3 and all files changed on `main`
+- [x] Flask app confirmed as the single official architecture; FastAPI prototype archived verbatim in `legacy/fastapi_prototype/` with attribution to Raheela (hash-pinned by tests)
+- [x] No duplicate entry points, engines or `backend/app.py` collision (guarded by `test_repo_layout.py`)
+- [x] `/api/health` alias added
+- [x] `related_interests` added (migration `c8d2e4f6a7b9`, additive, reversible; validated, searchable, feeds the engine, non-material)
+- [x] Engine parity with the prototype's own scenarios (`test_prototype_parity.py`)
+- [ ] MySQL 8 run of both migrations (no server available here)
+- [ ] Tell Raheela about the `/api/profile/{id}` → `/api/v1/students/me` change before merging to `main`
+
+Test status: **328 passed** (277 original, of which one migration test was strengthened, + 51 new), deprecation warnings as errors. Full detail: `docs/INTEGRATION_AUDIT.md`.
 
 ## Next up
 Phase 9 (recommendation endpoints, logging, feedback) or Phase 11 (saved opportunities + application tracker); then seed data (Phase 15) so the frontend has something to show.

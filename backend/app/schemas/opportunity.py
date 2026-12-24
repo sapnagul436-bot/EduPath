@@ -60,6 +60,7 @@ class OpportunityBase(BaseModel):
     financial_support: Optional[str] = Field(default=None, max_length=255)
     language_requirements: Optional[str] = Field(default=None, max_length=255)
     keywords: Optional[list[str]] = None
+    related_interests: Optional[list[str]] = None
     required_skills: Optional[list[str]] = None
     preferred_skills: Optional[list[str]] = None
     # Empty list = open to all. Omitted on PATCH = unchanged.
@@ -71,7 +72,7 @@ class OpportunityBase(BaseModel):
 
     _urls = field_validator("source_url", "application_url")(_url)
 
-    @field_validator("keywords", "required_skills", "preferred_skills")
+    @field_validator("keywords", "related_interests", "required_skills", "preferred_skills")
     @classmethod
     def _clean_names(cls, v):
         return None if v is None else _names(v)
