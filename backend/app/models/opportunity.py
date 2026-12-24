@@ -134,18 +134,21 @@ class Opportunity(db.Model, TimestampMixin, SoftDeleteMixin):
                               order_by="OpportunityReviewHistory.created_at", lazy="dynamic")
 
     # ---- skill helpers (required flag lives in association table) ----
-    def skills_by_flag(self):
-        rows = db.session.execute(
-            db.select(opportunity_skills.c.skill_id, opportunity_skills.c.is_required)
-            .where(opportunity_skills.c.opportunity_id == self.id)).all()
-        flags = {r.skill_id: r.is_required for r in rows}
+    def skills_by_flag(self, flags=None):
+        """(required, preferred) skill names. ``flags`` ({skill_id: is_required}) may be pre-fetched in bulk
+        for many opportunities (see ``services.recommendations``) to avoid one query per opportunity."""
+        if flags is None:
+            rows = db.session.execute(
+                db.select(opportunity_skills.c.skill_id, opportunity_skills.c.is_required)
+                .where(opportunity_skills.c.opportunity_id == self.id)).all()
+            flags = {r.skill_id: r.is_required for r in rows}
         req = [s.name for s in self.skills if flags.get(s.id, True)]
         pref = [s.name for s in self.skills if not flags.get(s.id, True)]
         return req, pref
 
-    def to_engine_input(self) -> dict:
+    def to_engine_input(self, skill_flags=None) -> dict:
         """Dict in the shape expected by ``ai_engine`` (opportunity contract)."""
-        req, pref = self.skills_by_flag()
+        req, pref = self.skills_by_flag(skill_flags)
         return {
             "opportunity_id": self.id,
             "title": self.title,

@@ -13,6 +13,10 @@ from __future__ import annotations
 
 import logging
 from datetime import date, datetime, timezone
+from functools import lru_cache
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from flask import current_app, has_app_context
 
 from sqlalchemy import and_, false, func, or_, select
 from sqlalchemy import update as sa_update
@@ -40,7 +44,28 @@ class WorkflowError(Exception):
 
 
 def today() -> date:
-    return datetime.now(timezone.utc).date()
+    """The application's calendar date, in ``APP_TIMEZONE`` (default Asia/Karachi, where the first university is).
+
+    Deadlines are calendar dates, so "is it past the deadline?" must use the *local* date, and every component
+    (database filters, expiry job, recommendation engine) must use this same function. Timestamps stay in UTC.
+    """
+    name = current_app.config.get("APP_TIMEZONE", "UTC") if has_app_context() else "UTC"
+    return datetime.now(_zone(name)).date()
+
+
+@lru_cache(maxsize=8)
+def _zone(name: str):
+    try:
+        return ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError):
+        log.error("Unknown APP_TIMEZONE %r; falling back to UTC", name)
+        return timezone.utc
+
+
+def make_engine():
+    """The recommendation engine, pinned to the application's date so it agrees with the database filters."""
+    from ai_engine import RecommendationEngine
+    return RecommendationEngine(today=today())
 
 
 # --------------------------------------------------------------------------- scoping
@@ -611,11 +636,10 @@ def search(user, p, mode="public"):
 
 
 def _relevance_page(q, p, student, meta):
-    from ai_engine import RecommendationEngine
     total = q.order_by(None).count()
     rows = _order(q, "latest").limit(RELEVANCE_CAP).all()
     by_id = {str(o.id): o for o in rows}
-    result = RecommendationEngine().recommend(student.to_engine_input(), [o.to_engine_input() for o in rows],
+    result = make_engine().recommend(student.to_engine_input(), [o.to_engine_input() for o in rows],
                                               top_k=None, include_ineligible=True)
     scored = {str(r["opportunity_id"]): r for r in result["recommendations"]}
     ordered = [by_id[k] for k in scored if k in by_id] + [o for k, o in by_id.items() if k not in scored]
@@ -636,8 +660,7 @@ def my_eligibility(user, opp):
     """Engine assessment of one opportunity for the signed-in student (None for other roles)."""
     if user is None or not user.is_authenticated or user.role_name != "student" or not user.profile:
         return None
-    from ai_engine import RecommendationEngine
-    res = RecommendationEngine().recommend(user.profile.to_engine_input(), [opp.to_engine_input()],
+    res = make_engine().recommend(user.profile.to_engine_input(), [opp.to_engine_input()],
                                            top_k=None, include_ineligible=True)
     if not res["recommendations"]:
         return {"eligibility_status": "Eligibility Unknown", "reasons": [], "missing_info": [],
@@ -648,12 +671,11 @@ def my_eligibility(user, opp):
 
 
 def related(opp, limit=5):
-    from ai_engine import RecommendationEngine
     pool = Opportunity.query.filter(Opportunity.deleted_at.is_(None), Opportunity.status == S.PUBLISHED,
                                     Opportunity.verification_status == VerificationStatus.VERIFIED,
                                     or_(Opportunity.deadline.is_(None), Opportunity.deadline >= today())) \
         .order_by(Opportunity.id.desc()).limit(RELEVANCE_CAP).all()
     if opp.id not in {o.id for o in pool}:
         pool.append(opp)
-    items = RecommendationEngine().similar(opp.id, [o.to_engine_input() for o in pool], top_k=limit) if is_public(opp) else []
+    items = make_engine().similar(opp.id, [o.to_engine_input() for o in pool], top_k=limit) if is_public(opp) else []
     return items

@@ -35,6 +35,7 @@ class Config:
     RATELIMIT_LOGIN = os.environ.get("RATELIMIT_LOGIN", "10 per minute")
     RATELIMIT_REGISTER = os.environ.get("RATELIMIT_REGISTER", "10 per hour")
     RATELIMIT_PASSWORD_RESET = os.environ.get("RATELIMIT_PASSWORD_RESET", "5 per hour")
+    RATELIMIT_RECOMMEND = os.environ.get("RATELIMIT_RECOMMEND", "60 per minute")
 
     CORS_ORIGINS = [o.strip() for o in os.environ.get("CORS_ORIGINS", "").split(",") if o.strip()]
     PASSWORD_RESET_MAX_AGE_SECONDS = int(os.environ.get("PASSWORD_RESET_MAX_AGE_SECONDS", "3600"))
@@ -53,6 +54,8 @@ class Config:
     MAIL_USE_TLS = _bool("MAIL_USE_TLS", True)
     MAIL_FROM = os.environ.get("MAIL_FROM", "no-reply@edupath.local")
     APP_BASE_URL = os.environ.get("APP_BASE_URL", "http://localhost:5000")
+    # Deadlines are calendar dates: "today" is evaluated in this IANA timezone (UET Mardan is Asia/Karachi, UTC+5)
+    APP_TIMEZONE = os.environ.get("APP_TIMEZONE", "Asia/Karachi")
 
     LLM_PROVIDER = os.environ.get("LLM_PROVIDER", "")
     LLM_API_KEY = os.environ.get("LLM_API_KEY", "")

@@ -26,7 +26,7 @@ Status key: ✅ done and tested · 🟡 partly done · ⬜ not started. Only ite
 | 6 | Opportunity management | ✅ API | Create/edit/delete, full review workflow with history + audit, org verification gate, search/filter/sort/paginate, DB-level publish guard. See "Phase 6 details" below. No UI yet |
 | 7 | Main frontend | ⬜ | |
 | 8 | AI recommendation engine | ✅ | `ai_engine/` — 135 tests |
-| 9 | Recommendation API integration | 🟡 | Adapters (`to_engine_input`) are contract-tested. The engine is already used in Phase 6 for `sort=relevance`, per-student eligibility on opportunity detail, and related opportunities. Dedicated `/recommendations` endpoints, logging and feedback not started |
+| 9 | Recommendation API integration | ✅ API | `/api/v1/recommendations`: 6 strategies, per-opportunity explanation, feedback, logging, bulk-loaded pool, one application timezone. See "Phase 9 details". No UI yet |
 | 10 | AI assistant | ⬜ | |
 | 11 | Application tracking | ⬜ | Models only |
 | 12 | Notifications | 🟡 | Model with dedupe key, plus `services/notifications.notify()` used for organization approve/reject/publish and organization verification. List/unread/mark-read API, deadline and relevance alerts, email delivery not started |
@@ -38,7 +38,7 @@ Status key: ✅ done and tested · 🟡 partly done · ⬜ not started. Only ite
 
 ## Phase 6 details — opportunity management (verified by tests)
 
-Test status at the end of Phase 6: **277 passed** (155 from earlier phases + 122 new). Current total after integration: 328 (see Integration section).
+Test status at the end of Phase 6: **277 passed** (155 from earlier phases + 122 new). Total after integration: 328; after Phase 9: **373** (see below).
 New tests: `test_opportunities_workflow.py` (50), `test_opportunities_search.py` (53), `test_opportunity_service.py` (13), `test_organizations.py` (5), `test_migrations.py` (1, real Alembic upgrade/downgrade/upgrade on SQLite).
 
 ### Workflow (`services/opportunities.py`, table `TRANSITIONS`)
@@ -85,6 +85,34 @@ Migration `b7c1d2e3f4a5`: CHECK `publication_status <> 'published' OR verificati
 - Category management endpoints (create/disable) and organization profile editing are not built; categories are seeded by `flask seed-core`.
 - A rejected opportunity's verification is marked `rejected`; reviewers cannot "un-reject" without the owner resubmitting.
 
+## Phase 9 details — recommendation API (verified by tests)
+
+Student-only (`student` role; super administrators are deliberately **not** waved through: they have no profile and their feedback would pollute analytics). Ownership is implicit, so no student id appears in any URL.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/v1/recommendations` | `mode` = `personalized` (default), `department`, `cross_disciplinary`, `saved`, `latest`, `deadline`; `limit` 1–50, `include_ineligible`, `min_score`, `category` (slug), `language` (`en`/`ur`), `within_days` (deadline mode). Unknown parameters are rejected (422) |
+| `GET /api/v1/recommendations/<id>` | Engine assessment of one *public* opportunity for me: status, reasons, missing info, matching skills/interests, explanation (404 for anything not public) |
+| `POST /api/v1/recommendations/<id>/feedback` | `{useful: bool, comment?}`; one row per student and opportunity, a second submission replaces it; audited |
+| `GET /api/v1/recommendations/feedback` | My own feedback only |
+
+- Response items carry the engine fields (`relevance_score`, `eligibility_status`, `eligibility_reasons`, `missing_info`, `matching_*`, `score_breakdown`, `explanation`) plus an `opportunity` summary. `latest` and `deadline` are **not personalised**, and items say so (`personalised: false`, no eligibility fields), so the UI cannot present them as "eligible for you".
+- `meta` reports `candidates`, `returned`, `excluded`, `excluded_reasons` (excluded items are accounted for, not silently lost), `pool_truncated`, `processing_ms`.
+- Every call writes a `recommendation_logs` row (mode, counts, timing, result ids/scores only; no profile text). Engine failures are logged with the exception *type* only and returned as a generic 503.
+- Rate limit: `RATELIMIT_RECOMMEND` (default `60 per minute`).
+- Candidate pool: published, verified, not deleted, not past deadline, newest first, capped at 500. Loaded with a constant number of queries (tested: 5 vs 45 opportunities issue the same number of statements). This removes the per-item query cost listed as a Phase 6 limitation **for the recommendation endpoints**; opportunity search with `sort=relevance` is unchanged.
+
+### Bug found and fixed while building it: two different "today"s
+The application used the UTC date, the engine used the server's local date. For several hours a day an opportunity could pass the database filter and be judged expired by the engine (or the reverse), and `days_left` was off by one. Now there is a single `services.opportunities.today()` in `APP_TIMEZONE` and every engine instance is built through `make_engine()` with that date. Regression tests: `test_timezone.py` (mutation-checked).
+
+**Decision for you:** `APP_TIMEZONE` defaults to `Asia/Karachi` because the first university is UET Mardan. Deadlines are interpreted as calendar dates in that zone. Change the environment variable for a deployment elsewhere. `tzdata` was added to the requirements (Windows has no system timezone database).
+
+### Not done / limitations
+- No notifications from recommendations yet (new relevant opportunity, deadline reminder): Phase 12.
+- `saved` mode works from `saved_opportunities`, but there is no API to save an opportunity yet (Phase 11), so it is only exercised by tests that insert rows directly.
+- Feedback is stored but not yet fed back into ranking. It is available for the evaluation metrics and analytics (Phase 13).
+- Only the first 500 newest candidates are scored.
+
 ## Integration of `main` (branch `integration/main-into-foundation`)
 
 Status: ✅ merged and tested on the integration branch. **Not merged into `main`** (needs owner approval).
@@ -101,4 +129,4 @@ Status: ✅ merged and tested on the integration branch. **Not merged into `main
 Test status: **328 passed** (277 original, of which one migration test was strengthened, + 51 new), deprecation warnings as errors. Full detail: `docs/INTEGRATION_AUDIT.md`.
 
 ## Next up
-Phase 9 (recommendation endpoints, logging, feedback) or Phase 11 (saved opportunities + application tracker); then seed data (Phase 15) so the frontend has something to show.
+Phase 11 (saved opportunities + application tracker, which also completes `saved` mode), Phase 12 (notifications API), then seed data (Phase 15) so the frontend has something to show.
