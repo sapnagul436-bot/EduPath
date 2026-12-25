@@ -38,7 +38,7 @@ Status key: ✅ done and tested · 🟡 partly done · ⬜ not started. Only ite
 
 ## Phase 6 details — opportunity management (verified by tests)
 
-Test status at the end of Phase 6: **277 passed** (155 from earlier phases + 122 new). Total after integration: 328; after Phase 9: **373** (see below).
+Test status at the end of Phase 6: **277 passed** (155 from earlier phases + 122 new). Total after integration: 328; after Phase 9: **375** (see below).
 New tests: `test_opportunities_workflow.py` (50), `test_opportunities_search.py` (53), `test_opportunity_service.py` (13), `test_organizations.py` (5), `test_migrations.py` (1, real Alembic upgrade/downgrade/upgrade on SQLite).
 
 ### Workflow (`services/opportunities.py`, table `TRANSITIONS`)
@@ -99,7 +99,7 @@ Student-only (`student` role; super administrators are deliberately **not** wave
 - Response items carry the engine fields (`relevance_score`, `eligibility_status`, `eligibility_reasons`, `missing_info`, `matching_*`, `score_breakdown`, `explanation`) plus an `opportunity` summary. `latest` and `deadline` are **not personalised**, and items say so (`personalised: false`, no eligibility fields), so the UI cannot present them as "eligible for you".
 - `meta` reports `candidates`, `returned`, `excluded`, `excluded_reasons` (excluded items are accounted for, not silently lost), `pool_truncated`, `processing_ms`.
 - Every call writes a `recommendation_logs` row (mode, counts, timing, result ids/scores only; no profile text). Engine failures are logged with the exception *type* only and returned as a generic 503.
-- Rate limit: `RATELIMIT_RECOMMEND` (default `60 per minute`).
+- Rate limit: `RATELIMIT_RECOMMEND` (default `60 per minute`), applied **per endpoint** (each route has its own budget). Verified by tests that enable the limiter (it is off in the testing config). Note: before this, no endpoint in the project (including login/registration/password reset) had a test proving its limit fires; only the Phase 9 limit is covered so far.
 - Candidate pool: published, verified, not deleted, not past deadline, newest first, capped at 500. Loaded with a constant number of queries (tested: 5 vs 45 opportunities issue the same number of statements). This removes the per-item query cost listed as a Phase 6 limitation **for the recommendation endpoints**; opportunity search with `sort=relevance` is unchanged.
 
 ### Bug found and fixed while building it: two different "today"s

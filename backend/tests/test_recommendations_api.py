@@ -301,3 +301,38 @@ def test_bulk_skill_flags_match_the_per_opportunity_lookup(world):
     assert got.to_engine_input(flags.get(got.id, {}))["required_skills"] == ["Python"]
     assert got.to_engine_input(flags.get(got.id, {}))["preferred_skills"] == ["SQL"]
     assert got.to_engine_input() == got.to_engine_input(flags.get(got.id, {})), "adapter output must not change"
+
+
+# ---- rate limiting (disabled globally in tests, so enable it explicitly) ---------------------------------------
+@pytest.fixture()
+def limited():
+    """Enable the limiter *before* the app is built (Flask-Limiter creates no storage when disabled).
+
+    Auth endpoints get generous limits so the ``world`` fixture's many logins are not throttled; only
+    ``RATELIMIT_RECOMMEND`` is tight. Must be listed before ``world`` in a test's arguments.
+    """
+    from app.config import TestingConfig as T
+    saved = {k: getattr(T, k) for k in ("RATELIMIT_ENABLED", "RATELIMIT_LOGIN", "RATELIMIT_REGISTER",
+                                        "RATELIMIT_PASSWORD_RESET", "RATELIMIT_RECOMMEND")}
+    T.RATELIMIT_ENABLED = True
+    T.RATELIMIT_LOGIN = T.RATELIMIT_REGISTER = T.RATELIMIT_PASSWORD_RESET = "10000 per minute"
+    T.RATELIMIT_RECOMMEND = "3 per minute"
+    yield
+    for k, v in saved.items():
+        setattr(T, k, v)
+
+
+def test_recommendation_endpoints_are_rate_limited(limited, world, catalog):
+    codes = [get(world.student).status_code for _ in range(5)]
+    assert codes == [200, 200, 200, 429, 429]
+    r = get(world.student)
+    assert r.status_code == 429 and "Traceback" not in r.get_data(as_text=True)
+    # each endpoint has its own budget: the explanation endpoint is still open, then limited independently
+    one = f"{BASE}/{catalog['py']}"
+    assert [world.student.get(one).status_code for _ in range(4)] == [200, 200, 200, 429]
+    # feedback and the read-only feedback list are separate budgets/unlimited respectively
+    assert world.student.get(BASE + "/feedback").status_code == 200
+
+
+def test_rate_limit_does_not_apply_when_disabled(world, catalog):
+    assert [get(world.student).status_code for _ in range(8)] == [200] * 8
