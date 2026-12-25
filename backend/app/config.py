@@ -36,6 +36,7 @@ class Config:
     RATELIMIT_REGISTER = os.environ.get("RATELIMIT_REGISTER", "10 per hour")
     RATELIMIT_PASSWORD_RESET = os.environ.get("RATELIMIT_PASSWORD_RESET", "5 per hour")
     RATELIMIT_RECOMMEND = os.environ.get("RATELIMIT_RECOMMEND", "60 per minute")
+    RATELIMIT_TRACKING = os.environ.get("RATELIMIT_TRACKING", "120 per minute")  # save/unsave/application writes
 
     CORS_ORIGINS = [o.strip() for o in os.environ.get("CORS_ORIGINS", "").split(",") if o.strip()]
     PASSWORD_RESET_MAX_AGE_SECONDS = int(os.environ.get("PASSWORD_RESET_MAX_AGE_SECONDS", "3600"))

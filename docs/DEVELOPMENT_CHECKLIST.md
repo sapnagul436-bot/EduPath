@@ -28,7 +28,7 @@ Status key: ✅ done and tested · 🟡 partly done · ⬜ not started. Only ite
 | 8 | AI recommendation engine | ✅ | `ai_engine/` — 135 tests |
 | 9 | Recommendation API integration | ✅ API | `/api/v1/recommendations`: 6 strategies, per-opportunity explanation, feedback, logging, bulk-loaded pool, one application timezone. See "Phase 9 details". No UI yet |
 | 10 | AI assistant | ⬜ | |
-| 11 | Application tracking | ⬜ | Models only |
+| 11 | Saved opportunities + application tracking | ✅ API | `/api/v1/saved`, `/api/v1/applications` (self-reported tracker with history). See "Phase 11 details" and `docs/API.md`. No UI yet |
 | 12 | Notifications | 🟡 | Model with dedupe key, plus `services/notifications.notify()` used for organization approve/reject/publish and organization verification. List/unread/mark-read API, deadline and relevance alerts, email delivery not started |
 | 13 | Admin dashboard / analytics | ⬜ | |
 | 14 | Streamlit app | ⬜ | |
@@ -38,7 +38,7 @@ Status key: ✅ done and tested · 🟡 partly done · ⬜ not started. Only ite
 
 ## Phase 6 details — opportunity management (verified by tests)
 
-Test status at the end of Phase 6: **277 passed** (155 from earlier phases + 122 new). Total after integration: 328; after Phase 9: **375** (see below).
+Test status at the end of Phase 6: **277 passed** (155 from earlier phases + 122 new). Total after integration: 328; after Phase 9: 375; after Phase 11: **507**.
 New tests: `test_opportunities_workflow.py` (50), `test_opportunities_search.py` (53), `test_opportunity_service.py` (13), `test_organizations.py` (5), `test_migrations.py` (1, real Alembic upgrade/downgrade/upgrade on SQLite).
 
 ### Workflow (`services/opportunities.py`, table `TRANSITIONS`)
@@ -113,6 +113,26 @@ The application used the UTC date, the engine used the server's local date. For 
 - Feedback is stored but not yet fed back into ranking. It is available for the evaluation metrics and analytics (Phase 13).
 - Only the first 500 newest candidates are scored.
 
+## Phase 11 details — saved opportunities and application tracker (verified by tests)
+
+Full endpoint reference: `docs/API.md`.
+
+**Internal tracking vs external submission.** EduPath has no integration with any organization, so it cannot submit an application or know whether one arrived. The tracker is the student's own record: statuses are labelled "(self-reported)", every response includes `tracking.submitted_through_edupath = false` and `verified_by_organization = false`, opportunity cards carry the organization's real `application_url`, and there is no "submit" endpoint (a test scans the route table). If a real submission integration is ever built it must be a separate, clearly named feature.
+
+- Saved: idempotent save, unsave, list with category / title / availability filters, two sort orders, pagination. Availability (`open` / `closed` / `unavailable`) is computed; withdrawn opportunities shrink to `{id, title, availability}`.
+- Tracker: create (duplicate → 409), status changes with a history row each (optional note), notes, personal deadline, applied date rules, list with per-status counts, delete. Cannot skip "applied"; can step backwards to correct mistakes.
+- Security: student-only (shared `students_only_guard`; super admins are refused), every query filtered by owner, other students' ids behave exactly like missing ids (404), unknown fields rejected (no mass assignment of `user_id`/`opportunity_id`), audit trail without note text, rate-limited writes (`RATELIMIT_TRACKING`).
+- Database: migration `d9e3f5a7b1c2` adds `application_status_history.note` and CHECK constraints `ck_tracker_status`, `ck_apphist_to_status`, `ck_apphist_from_status`. Existing unique constraints (`uq_saved_user_opp`, `uq_tracker_user_opp`) and cascades are exercised by tests. The migration test now inserts tracker rows, walks down through every revision and back up, and checks that the rows survive.
+- Phase 9 follow-on: `GET /recommendations?mode=saved` now works end to end from the real save endpoint.
+- Tests: `test_saved_and_applications.py` (132) covering auth per role and endpoint, validation, idempotency, constraints, transitions, ownership/IDOR, availability, audit, rate limiting and constant query counts (3 vs 33 items). Mutation-checked: removing the owner filter, the skip-applied rule, the student-only guard, or flipping the disclaimer each fail tests.
+
+### Not done / limitations
+- No UI yet (Phase 7). `GET /opportunities/{id}` does not yet include `is_saved` / `application` for the signed-in student; the saved list and recommendations do.
+- No reminders for `personal_deadline` or saved-opportunity deadlines (Phase 12 notifications).
+- Status changes are free-form by the student; they are never cross-checked against anything the organization says, by design.
+- The `applied_on` date is allowed to be any past date, including before the opportunity existed.
+- MySQL 8 is still unverified, including the new CHECK constraints (MySQL 8.0.16+ enforces them; older versions parse and ignore them).
+
 ## Integration of `main` (branch `integration/main-into-foundation`)
 
 Status: ✅ merged and tested on the integration branch. **Not merged into `main`** (needs owner approval).
@@ -129,4 +149,4 @@ Status: ✅ merged and tested on the integration branch. **Not merged into `main
 Test status: **328 passed** (277 original, of which one migration test was strengthened, + 51 new), deprecation warnings as errors. Full detail: `docs/INTEGRATION_AUDIT.md`.
 
 ## Next up
-Phase 11 (saved opportunities + application tracker, which also completes `saved` mode), Phase 12 (notifications API), then seed data (Phase 15) so the frontend has something to show.
+Phase 12 (notifications API, deadline and status reminders), then seed data (Phase 15) so the frontend has something to show.

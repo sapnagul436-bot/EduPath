@@ -15,7 +15,8 @@ class SavedOpportunity(db.Model):
 
 class ApplicationTracker(db.Model, TimestampMixin):
     __tablename__ = "application_trackers"
-    __table_args__ = (db.UniqueConstraint("user_id", "opportunity_id", name="uq_tracker_user_opp"),)
+    __table_args__ = (db.UniqueConstraint("user_id", "opportunity_id", name="uq_tracker_user_opp"),
+                      db.CheckConstraint("status IN ('" + "', '".join(ApplicationStatus.ALL) + "')", name="ck_tracker_status"))
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     opportunity_id = db.Column(db.Integer, db.ForeignKey("opportunities.id", ondelete="CASCADE"), nullable=False)
@@ -38,14 +39,19 @@ class ApplicationTracker(db.Model, TimestampMixin):
 
 class ApplicationStatusHistory(db.Model):
     __tablename__ = "application_status_history"
+    __table_args__ = (
+        db.CheckConstraint("to_status IN ('" + "', '".join(ApplicationStatus.ALL) + "')", name="ck_apphist_to_status"),
+        db.CheckConstraint("from_status IS NULL OR from_status IN ('" + "', '".join(ApplicationStatus.ALL) + "')",
+                           name="ck_apphist_from_status"))
     id = db.Column(db.Integer, primary_key=True)
     tracker_id = db.Column(db.Integer, db.ForeignKey("application_trackers.id", ondelete="CASCADE"), nullable=False, index=True)
     from_status = db.Column(db.String(25))
     to_status = db.Column(db.String(25), nullable=False)
+    note = db.Column(db.Text)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
 
     def to_dict(self):
-        return {"from_status": self.from_status, "to_status": self.to_status,
+        return {"from_status": self.from_status, "to_status": self.to_status, "note": self.note,
                 "created_at": self.created_at.isoformat()}
 
 

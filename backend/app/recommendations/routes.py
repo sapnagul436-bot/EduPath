@@ -10,7 +10,7 @@ from ..models import Opportunity, RecommendationFeedback
 from ..schemas.recommendations import FeedbackIn, RecommendationQuery
 from ..services import opportunities as opp_svc
 from ..services import recommendations as svc
-from ..utils.api import audit, fail, ok, parse, roles_required
+from ..utils.api import audit, fail, ok, parse, roles_required, students_only_guard
 
 bp = Blueprint("recommendations_api", __name__, url_prefix="/api/v1/recommendations")
 
@@ -19,12 +19,7 @@ def _limit():
     return limiter.limit(lambda: current_app.config["RATELIMIT_RECOMMEND"])
 
 
-@bp.before_request
-def _students_only():
-    """Recommendations and feedback are per-student data. Unlike most endpoints, super administrators are *not*
-    waved through: they have no profile, and their feedback would pollute the student analytics."""
-    if current_user.is_authenticated and current_user.role_name != "student":
-        return fail("You do not have permission to perform this action.", 403, "forbidden")
+bp.before_request(students_only_guard)
 
 
 @bp.errorhandler(svc.RecommendationError)

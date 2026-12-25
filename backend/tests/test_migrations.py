@@ -47,22 +47,60 @@ def test_upgrade_downgrade_upgrade_and_published_requires_verified(tmp_path):
         finally:
             conn.close()
 
-    # head = c8d2e4f6a7b9 (related_interests); one step down keeps the CHECK constraint
+    R_INTERESTS, R_PUBLISHED, R_INITIAL = "c8d2e4f6a7b9", "b7c1d2e3f4a5", "ed6902fabd21"
+
+    def table_sql(name):
+        conn = sqlite3.connect(path)
+        try:
+            return conn.execute("select sql from sqlite_master where name=?", (name,)).fetchone()[0]
+        finally:
+            conn.close()
+
+    def hist_columns():
+        conn = sqlite3.connect(path)
+        try:
+            return {r[1] for r in conn.execute("pragma table_info(application_status_history)")}
+        finally:
+            conn.close()
+
+    # application tracking rows written at head must survive the whole down/up cycle (and bad statuses are refused)
+    c = sqlite3.connect(path)
+    c.execute("insert into application_trackers (user_id, opportunity_id, status, created_at, updated_at) "
+              "values (1, 1, 'applied', '2030-01-01', '2030-01-01')")
+    c.execute("insert into application_status_history (tracker_id, from_status, to_status, note, created_at) "
+              "values (1, 'interested', 'applied', 'sent CV', '2030-01-01')")
+    with pytest.raises(sqlite3.IntegrityError):
+        c.execute("insert into application_trackers (user_id, opportunity_id, status, created_at, updated_at) "
+                  "values (2, 1, 'submitted_to_org', '2030-01-01', '2030-01-01')")
+    with pytest.raises(sqlite3.IntegrityError):
+        c.execute("insert into application_status_history (tracker_id, to_status, created_at) "
+                  "values (1, 'bogus', '2030-01-01')")
+    c.commit()
+    c.close()
+    assert "ck_tracker_status" in table_sql("application_trackers") and "note" in hist_columns()
+
+    # step down 1: application checks + note removed, related_interests and the publish constraint still present
+    assert flask(url, "db", "downgrade", R_INTERESTS).returncode == 0
+    assert "ck_tracker_status" not in table_sql("application_trackers") and "note" not in hist_columns()
     assert "related_interests" in columns()
-    assert flask(url, "db", "downgrade").returncode == 0
+
+    # step down 2: related_interests removed, publish constraint kept
+    assert flask(url, "db", "downgrade", R_PUBLISHED).returncode == 0
     assert "related_interests" not in columns()
     assert "ck_opp_published_requires_verified" in ddl_now()
 
-    # second step down removes the constraint (b7c1d2e3f4a5)
-    assert flask(url, "db", "downgrade").returncode == 0
+    # step down 3: publish constraint removed
+    assert flask(url, "db", "downgrade", R_INITIAL).returncode == 0
     assert "ck_opp_published_requires_verified" not in ddl_now()
 
-    # and back up to head: both restored, and the row inserted earlier survived the whole cycle
+    # and all the way back up to head: everything restored, and data written before the cycle survived
     assert flask(url, "db", "upgrade").returncode == 0
-    assert "related_interests" in columns()
-    assert "ck_opp_published_requires_verified" in ddl_now()
+    assert "related_interests" in columns() and "note" in hist_columns()
+    assert "ck_opp_published_requires_verified" in ddl_now() and "ck_tracker_status" in table_sql("application_trackers")
     c = sqlite3.connect(path)
     assert c.execute("select count(*) from opportunities").fetchone()[0] == 1
+    assert c.execute("select status from application_trackers").fetchall() == [("applied",)]
+    assert c.execute("select to_status from application_status_history").fetchall() == [("applied",)]
     c.close()
 
 
@@ -72,4 +110,4 @@ def test_single_alembic_head():
     assert r.returncode == 0, r.stderr[-800:]
     heads = [ln for ln in (r.stdout + r.stderr).splitlines() if "(head)" in ln]
     assert len(heads) == 1, heads
-    assert "c8d2e4f6a7b9" in heads[0]
+    assert "d9e3f5a7b1c2" in heads[0]

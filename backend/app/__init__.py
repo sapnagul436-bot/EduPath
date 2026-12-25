@@ -37,9 +37,11 @@ def create_app(config_name: str | None = None) -> Flask:
     from .opportunities import bp as opportunities_bp
     from .organizations import bp as organizations_bp
     from .recommendations import bp as recommendations_bp
+    from .tracking import applications_bp, saved_bp
     from .students import bp as students_bp
     from .universities import bp as academic_bp
-    for bp in (auth_bp, academic_bp, students_bp, opportunities_bp, organizations_bp, recommendations_bp):
+    for bp in (auth_bp, academic_bp, students_bp, opportunities_bp, organizations_bp, recommendations_bp,
+               saved_bp, applications_bp):
         app.register_blueprint(bp)
 
     @app.get("/api/v1/health")

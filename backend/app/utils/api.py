@@ -58,6 +58,14 @@ def roles_required(*roles):
     return deco
 
 
+def students_only_guard():
+    """Use as ``bp.before_request``: per-student data is for students only. Unlike ``roles_required`` this does not
+    wave super administrators through (they have no profile, and their rows would pollute student analytics).
+    Unauthenticated requests fall through to the route's own 401."""
+    if current_user.is_authenticated and current_user.role_name != "student":
+        return fail("You do not have permission to perform this action.", 403, "forbidden")
+
+
 def permission_required(code):
     def deco(fn):
         @wraps(fn)
