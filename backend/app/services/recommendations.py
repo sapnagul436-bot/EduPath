@@ -47,6 +47,11 @@ def candidate_pool(category_slug: Optional[str] = None, limit: int = RELEVANCE_C
         q = q.join(OpportunityCategory, Opportunity.category_id == OpportunityCategory.id) \
              .filter(OpportunityCategory.slug == category_slug)
     rows = q.order_by(Opportunity.published_at.desc(), Opportunity.id.desc()).limit(limit).all()
+    return rows, skill_flags_for(rows)
+
+
+def skill_flags_for(rows) -> dict[int, dict[int, bool]]:
+    """{opportunity_id: {skill_id: is_required}} for many opportunities in one query."""
     flags: dict[int, dict[int, bool]] = {}
     if rows:
         ids = [o.id for o in rows]
@@ -54,10 +59,10 @@ def candidate_pool(category_slug: Optional[str] = None, limit: int = RELEVANCE_C
                 db.select(opportunity_skills.c.opportunity_id, opportunity_skills.c.skill_id,
                           opportunity_skills.c.is_required).where(opportunity_skills.c.opportunity_id.in_(ids))):
             flags.setdefault(oid, {})[sid] = req
-    return rows, flags
+    return flags
 
 
-def _engine_inputs(rows, flags):
+def engine_inputs(rows, flags):
     return [o.to_engine_input(flags.get(o.id, {})) for o in rows]
 
 
@@ -86,7 +91,7 @@ def generate(user, *, mode="personalized", limit=10, include_ineligible=False, m
     try:
         rows, flags = candidate_pool(category)
         by_id = {str(o.id): o for o in rows}
-        inputs = _engine_inputs(rows, flags)
+        inputs = engine_inputs(rows, flags)
         engine = make_engine()
         student = profile.to_engine_input()
         note = None

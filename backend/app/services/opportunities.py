@@ -30,7 +30,6 @@ from ..models import (Department, DegreeProgramme, Opportunity, OpportunityCateg
                       University, opportunity_skills)
 from ..models.base import (OpportunityStatus as S, PublicationStatus, VerificationStatus, utcnow)
 from . import profiles
-from .notifications import notify
 
 log = logging.getLogger(__name__)
 
@@ -505,25 +504,17 @@ def transition(user, opp, action, note=None) -> OpportunityReviewHistory:
         opp.publication_status = PublicationStatus.ARCHIVED
 
     row = _history(opp, user, action, prev, opp.status, note)
-    _notify_organization(opp, action, row, note)
+    db.session.flush()  # history row id is part of every notification's dedupe key
+    _notify_parties(opp, action, row, note, prev, user)
     return row
 
 
-_NOTIFY = {
-    "approve": ("opportunity_approved", "Your opportunity was approved", "'{t}' passed review and is approved for publication."),
-    "reject": ("opportunity_rejected", "Your opportunity was rejected", "'{t}' was rejected. Reviewer note: {n}"),
-    "publish": ("opportunity_published", "Your opportunity is live", "'{t}' has been published on EduPath."),
-}
-
-
-def _notify_organization(opp, action, history_row, note):
-    if action not in _NOTIFY or not opp.organization_id:
-        return
-    org = db.session.get(Organization, opp.organization_id)
-    if org and org.owner_user_id:
-        type_, title, body = _NOTIFY[action]
-        notify(org.owner_user_id, type_, title, body.format(t=opp.title, n=note or ""), opp.id,
-               dedupe_key=f"opp-{opp.id}-{action}-{history_row.id}")
+def _notify_parties(opp, action, history_row, note, prev_status, actor):
+    """Notifications caused by a workflow step (imported lazily: the notification service builds on this module)."""
+    from . import notifications as notif
+    notif.notify_opportunity_review(opp, action, history_row.id, note, actor.id if actor else None)
+    if action == "archive" and prev_status == S.PUBLISHED:  # it was public, so students may have saved/tracked it
+        notif.notify_opportunity_unavailable(opp, history_row.id)
 
 
 def expire_overdue(on: date | None = None) -> list[int]:

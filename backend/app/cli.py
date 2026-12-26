@@ -44,6 +44,23 @@ def register_cli(app):
         db.session.commit()
         click.echo(f"Expired {len(ids)} opportunities.")
 
+    @app.cli.command("send-deadline-reminders")
+    @click.option("--date", "on", default=None, help="Evaluate as of YYYY-MM-DD (default: today in APP_TIMEZONE).")
+    def send_deadline_reminders(on):
+        """Create deadline reminders (schedule daily). Safe to run repeatedly: duplicates are impossible."""
+        from datetime import date as _date
+        from .services.notifications import send_deadline_reminders as job
+        stats = job(_date.fromisoformat(on) if on else None)
+        db.session.commit()
+        click.echo(f"Reminders for {stats['date']}: {stats['created']} new {stats['by_key']}")
+
+    @app.cli.command("send-notification-emails")
+    def send_notification_emails():
+        """E-mail recent unsent notifications to users who opted in (no-op while MAIL_ENABLED is off)."""
+        from .services.notifications import dispatch_pending_emails
+        stats = dispatch_pending_emails()
+        click.echo(f"Email {'enabled' if stats['enabled'] else 'disabled'}: sent {stats['sent']}, failed {stats['failed']}")
+
     @app.cli.command("create-superadmin")
     @click.option("--email", required=True)
     @click.option("--name", default="Super Admin")

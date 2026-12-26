@@ -278,7 +278,7 @@ def test_candidate_pool_query_count_does_not_grow_with_pool_size(world):
     def build_inputs():
         db.session.expire_all()
         rows, flags = svc.candidate_pool()
-        return svc._engine_inputs(rows, flags), len(rows)
+        return svc.engine_inputs(rows, flags), len(rows)
 
     for i in range(5):
         add_opp(f"Pool item {i:02d}", "internship", provider_name=f"P{i}", req=["Python", "SQL"], depts=[world.A["cs"]],

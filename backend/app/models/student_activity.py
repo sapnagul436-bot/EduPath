@@ -56,24 +56,43 @@ class ApplicationStatusHistory(db.Model):
 
 
 class Notification(db.Model):
+    """One in-app notification.
+
+    ``message_key`` + ``params`` are the source of truth for the text: it is rendered in the *reader's* language
+    when read (``services.notification_messages``). ``title``/``body`` hold the English rendering made at creation,
+    which is also what legacy rows (no ``message_key``) display.
+    """
     __tablename__ = "notifications"
     # dedupe_key prevents duplicate notifications for the same user + event
     __table_args__ = (db.UniqueConstraint("user_id", "dedupe_key", name="uq_notification_dedupe"),
-                      db.Index("ix_notif_user_read", "user_id", "is_read"))
+                      db.Index("ix_notif_user_read", "user_id", "is_read"),
+                      db.Index("ix_notif_user_created", "user_id", "created_at"))
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     type = db.Column(db.String(40), nullable=False)
+    category = db.Column(db.String(30), nullable=False, default="general", server_default="general")
     title = db.Column(db.String(200), nullable=False)
     body = db.Column(db.Text)
+    message_key = db.Column(db.String(60))
+    params = db.Column(db.JSON)
     opportunity_id = db.Column(db.Integer, db.ForeignKey("opportunities.id", ondelete="CASCADE"))
     dedupe_key = db.Column(db.String(120), nullable=False)
     is_read = db.Column(db.Boolean, nullable=False, default=False)
+    read_at = db.Column(db.DateTime)
+    emailed_at = db.Column(db.DateTime)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
 
-    def to_dict(self):
-        return {"id": self.id, "type": self.type, "title": self.title, "body": self.body,
-                "opportunity_id": self.opportunity_id, "is_read": self.is_read,
-                "created_at": self.created_at.isoformat()}
+
+class NotificationPreference(db.Model):
+    """Per-user switches. A missing row means "all defaults" (everything on, reminders 7/3/1 days before)."""
+    __tablename__ = "notification_preferences"
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    application_updates = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true())
+    deadline_reminders = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true())
+    saved_opportunity_updates = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true())
+    review_updates = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true())
+    reminder_days = db.Column(db.String(40), nullable=False, default="7,3,1", server_default="7,3,1")
+    updated_at = db.Column(db.DateTime, nullable=False, default=utcnow, onupdate=utcnow)
 
 
 class AIConversation(db.Model, TimestampMixin):

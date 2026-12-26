@@ -29,7 +29,7 @@ Status key: ✅ done and tested · 🟡 partly done · ⬜ not started. Only ite
 | 9 | Recommendation API integration | ✅ API | `/api/v1/recommendations`: 6 strategies, per-opportunity explanation, feedback, logging, bulk-loaded pool, one application timezone. See "Phase 9 details". No UI yet |
 | 10 | AI assistant | ⬜ | |
 | 11 | Saved opportunities + application tracking | ✅ API | `/api/v1/saved`, `/api/v1/applications` (self-reported tracker with history). See "Phase 11 details" and `docs/API.md`. No UI yet |
-| 12 | Notifications | 🟡 | Model with dedupe key, plus `services/notifications.notify()` used for organization approve/reject/publish and organization verification. List/unread/mark-read API, deadline and relevance alerts, email delivery not started |
+| 12 | Notifications | ✅ API | `/api/v1/notifications` (centre, unread count, read one/all, history, preferences), workflow + tracker notifications, deadline reminders (`flask send-deadline-reminders`), opt-in e-mail dispatch, English/Urdu. See "Phase 12 details" and `docs/API.md`. No UI yet; e-mail untested against a real SMTP server |
 | 13 | Admin dashboard / analytics | ⬜ | |
 | 14 | Streamlit app | ⬜ | |
 | 15 | Integration, seed data (5 unis, 20+ programmes, 15+ students, 30+ opportunities) | ⬜ | `flask seed-core` seeds roles, permissions, 20 categories |
@@ -38,7 +38,7 @@ Status key: ✅ done and tested · 🟡 partly done · ⬜ not started. Only ite
 
 ## Phase 6 details — opportunity management (verified by tests)
 
-Test status at the end of Phase 6: **277 passed** (155 from earlier phases + 122 new). Total after integration: 328; after Phase 9: 375; after Phase 11: **507**.
+Test status at the end of Phase 6: **277 passed** (155 from earlier phases + 122 new). Total after integration: 328; after Phase 9: 375; after Phase 11: 507; after Phase 12: **637**.
 New tests: `test_opportunities_workflow.py` (50), `test_opportunities_search.py` (53), `test_opportunity_service.py` (13), `test_organizations.py` (5), `test_migrations.py` (1, real Alembic upgrade/downgrade/upgrade on SQLite).
 
 ### Workflow (`services/opportunities.py`, table `TRANSITIONS`)
@@ -128,10 +128,38 @@ Full endpoint reference: `docs/API.md`.
 
 ### Not done / limitations
 - No UI yet (Phase 7). `GET /opportunities/{id}` does not yet include `is_saved` / `application` for the signed-in student; the saved list and recommendations do.
-- No reminders for `personal_deadline` or saved-opportunity deadlines (Phase 12 notifications).
+- ~~No reminders for `personal_deadline` or saved-opportunity deadlines~~ — done in Phase 12.
 - Status changes are free-form by the student; they are never cross-checked against anything the organization says, by design.
 - The `applied_on` date is allowed to be any past date, including before the opportunity existed.
 - MySQL 8 is still unverified, including the new CHECK constraints (MySQL 8.0.16+ enforces them; older versions parse and ignore them).
+
+## Phase 12 details — notifications (verified by tests)
+
+Endpoint reference: `docs/API.md`. Branch `feature/phase12-notifications`.
+
+**Design**
+- A notification stores a `message_key` + `params`; the text is rendered in the **reader's** language (English/Urdu) when it is read, so switching language re-renders history. `title`/`body` keep the English text and serve legacy rows. A test checks that every catalogue entry exists in both languages with the same placeholders.
+- **No duplicates:** unique `(user_id, dedupe_key)`. `notify()` pre-checks, then inserts inside a SAVEPOINT and absorbs `IntegrityError`, so losing a race never poisons the caller's transaction. Reminder keys are built from the opportunity/tracker and the *window* (`deadline:{opp}:{7|3|1}`), never from the run time, so a re-run on any day cannot repeat them.
+- **Preferences** gate *creation*: a disabled category creates no row. Four category switches (`application_updates`, `deadline_reminders`, `saved_opportunity_updates`, `review_updates`), `reminder_days` (1–5 unique days, 1–30, default 7,3,1) and `email_notifications`. Changes are audited.
+- **Transactions:** workflow and tracker notifications are created in the same transaction as the change that causes them (a test forces a failure and checks that both roll back). Callers commit; the reminder job's caller commits and an `AuditLog` row `notification.reminders_run` records each run.
+- **Reminder job** (`flask send-deadline-reminders [--date YYYY-MM-DD]`): idempotent, with catch-up (a missed day still produces the smallest window not yet passed). "Today" is the date in `APP_TIMEZONE`; the deadline day itself still counts (0 days left); the day after sends nothing. Reminders are sent for saved opportunities, tracked-but-not-applied opportunities, the student's own `personal_deadline`, and closing-soon opportunities the student is **Eligible** for with relevance ≥ `REMINDER_MIN_RELEVANCE` (60). Nothing is sent for archived, expired, draft, unverified, unpublished or soft-deleted opportunities, to inactive users, or once the student has recorded `applied` or later.
+- **Workflow notifications:** staff creators hear about verify / approve / reject / publish done by someone else; organization owners hear approve / reject / publish (not "verified", an existing test pins this); organization verification/rejection reaches the owner; students who saved an opportunity are told when a published one is withdrawn. Nobody is told about their own action.
+- **E-mail** (`flask send-notification-emails`): only for users who opted in, only while `MAIL_ENABLED` is on, in the user's language. Each row is claimed with a conditional `UPDATE emailed_at`, so two workers cannot send the same mail; a failed send releases the claim and is retried; rows older than 3 days are never mailed; legacy rows were marked as already emailed by the migration.
+- **Honesty:** wording never says an application was submitted or received. Tracker notices say "you recorded ... (self-reported)"; a test scans every catalogue string in both languages for submission claims.
+- **Security:** any authenticated role has its own centre, strictly own rows (another user's id is a 404 and is never modified; super admins cannot read other people's), unknown fields rejected, write endpoints share `RATELIMIT_TRACKING`.
+- **Migration** `e1f4a6b8c2d3` (additive, reversible): new `notifications` columns + index `ix_notif_user_created`, new `notification_preferences` table. The migration test walks down through every revision and back up with notification rows present.
+- **Performance:** the list endpoint uses the same number of queries for 3 or 40 notifications; the reminder job loads candidates in bulk and costs a constant ~6 statements per created notification. (A review of this phase found it reloaded the user and role permissions for every notification; fixed and pinned by a test.)
+- **Tests:** `test_notifications_api.py` and `test_notification_jobs.py` (130). Mutation-checked: removing the owner filter, exact-day windows (no catch-up), run-time-dependent dedupe keys, "applied" not suppressing, submission-claiming wording, a job ignoring `APP_TIMEZONE`, and removing the publication/verification gates each fail tests. (Removing only the verification gate is an equivalent mutant: the database CHECK `ck_opp_published_requires_verified` already makes published-but-unverified rows impossible.)
+
+### Not done / limitations
+- No UI yet (Phase 7). The bell/badge needs the frontend.
+- **Scheduling is external.** There is no in-process scheduler. Run `flask send-deadline-reminders` once a day (after midnight in `APP_TIMEZONE`) and `flask send-notification-emails` every few minutes, e.g. cron: `5 0 * * * cd /app && flask send-deadline-reminders` and `*/5 * * * * cd /app && flask send-notification-emails`. Both are safe to run repeatedly or concurrently.
+- E-mail has only been tested with a fake sender, never a real SMTP server.
+- No "new relevant opportunity" alerts, only closing-soon alerts.
+- Withdrawing a published opportunity by editing a material field (which reverts it to pending review) does not notify students who saved it; archiving does.
+- The first reminder run for a new student scores their candidates with the engine (fine at current scale; revisit with thousands of students).
+- Organization owners are not told about "verified" (by design, pinned by an existing test).
+- MySQL 8 is still unverified, including this migration. I rendered it to MySQL SQL offline (`flask db upgrade d9e3f5a7b1c2:e1f4a6b8c2d3 --sql`) and read it, which checks syntax only.
 
 ## Integration of `main` (branch `integration/main-into-foundation`)
 
@@ -149,4 +177,4 @@ Status: ✅ merged and tested on the integration branch. **Not merged into `main
 Test status: **328 passed** (277 original, of which one migration test was strengthened, + 51 new), deprecation warnings as errors. Full detail: `docs/INTEGRATION_AUDIT.md`.
 
 ## Next up
-Phase 12 (notifications API, deadline and status reminders), then seed data (Phase 15) so the frontend has something to show.
+Phase 10 (AI guidance assistant grounded in verified EduPath data), then organization profile management, the reviewer / university-admin / super-admin dashboards, category management, the web frontend, seed data, Streamlit, OpenAPI, Docker and MySQL 8 verification.

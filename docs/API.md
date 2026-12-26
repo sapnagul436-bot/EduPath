@@ -1,13 +1,13 @@
 # EduPath HTTP API (v1) — hand-written reference
 
-Status: covers the **recommendation**, **saved opportunities** and **application tracker** endpoints. Earlier endpoints (auth, academic structure, student profile, opportunities, organizations) are listed in `docs/DEVELOPMENT_CHECKLIST.md`. A generated OpenAPI document is still a to-do (Phase 17); until then this file and the tests (`backend/tests/`) are the contract.
+Status: covers the **recommendation**, **saved opportunities**, **application tracker** and **notification** endpoints. Earlier endpoints (auth, academic structure, student profile, opportunities, organizations) are listed in `docs/DEVELOPMENT_CHECKLIST.md`. A generated OpenAPI document is still a to-do (Phase 17); until then this file and the tests (`backend/tests/`) are the contract.
 
 ## Conventions
 - Base path `/api/v1`. JSON in, JSON out. Session cookie auth (`POST /auth/login`); in production state-changing requests also need the CSRF token from `GET /auth/csrf` (`X-CSRFToken` header).
 - Success: `{"success": true, "data": ..., "meta": {...}}` (`meta` only when there is any).
 - Error: `{"success": false, "error": {"code": "...", "message": "...", "details": ...}}`.
 - Codes: `401 unauthenticated`, `403 forbidden`, `404 not_found` (also used for "exists but is not yours" — no existence leak), `409` (state conflict), `422 validation_error` (unknown fields are rejected), `429` (rate limit), `503 recommendation_unavailable`.
-- Everything below is **student-only**. Other roles, including super administrators, get `403`; anonymous users get `401`.
+- Recommendations, saved opportunities and the tracker are **student-only**: other roles, including super administrators, get `403`; anonymous users get `401`. Notifications (last section) are available to **every authenticated role**, each seeing only their own.
 - Pagination: `page` (≥1), `per_page` (1–100, default 20); `meta` carries `page, per_page, total, pages`.
 
 ## Recommendations
@@ -56,3 +56,27 @@ Rules (all enforced server-side; the first two also by database CHECK constraint
 - Each status change appends one history row; setting the same status again adds none.
 - Writes (`POST/PATCH/DELETE` on `/saved` and `/applications`) share the `RATELIMIT_TRACKING` budget per endpoint (default `120 per minute`).
 - Audit log: `application.track`, `application.status`, `application.delete` (ids and statuses only, never note text).
+
+
+## Notifications
+Base `/api/v1/notifications`. Any authenticated role; every query is filtered by the signed-in user, and another user's notification id behaves like a missing one (`404`). Text is rendered in the reader's language: `?lang=en|ur`, else the user's `preferred_language`, else English.
+
+| Method / path | Notes |
+|---|---|
+| `GET /notifications` | Filters: `unread=true|false`, `category`; `page`, `per_page` (1–100, default 20); newest first. `meta` adds `unread_count` and `language`. Items link to an opportunity with `opportunity_available` (false once it is withdrawn). |
+| `GET /notifications/unread-count` | `{"unread": n}`. |
+| `POST /notifications/{id}/read` | Idempotent; `read_at` keeps its first value. |
+| `POST /notifications/read-all` | Optional `{"category": ...}`; returns `{"updated": n, "unread": n}`. |
+| `GET /notifications/preferences` | `application_updates`, `deadline_reminders`, `saved_opportunity_updates`, `review_updates` (booleans, default true), `reminder_days` (default `[7,3,1]`), `email_notifications`. |
+| `PATCH /notifications/preferences` | Partial update; empty body, nulls and unknown fields → `422`. `reminder_days`: 1–5 unique integers from 1 to 30. Audited as `notification.preferences`. |
+
+Categories: `application_updates`, `deadline_reminders`, `saved_opportunity_updates`, `review_updates`. A disabled category creates no notifications at all.
+Rules:
+- One notification per `(user, dedupe key)`; re-running any job, or repeating a workflow step, never duplicates.
+- Application-status notices confirm the student's **own** change in their personal tracker and say so ("self-reported"). EduPath has no integration with organizations, so no notice ever says an application was submitted, received or verified.
+- Reminders cover saved opportunities, tracked-not-applied opportunities, a student's `personal_deadline`, and closing-soon opportunities the student is Eligible for. Only public (published and verified), open opportunities qualify; none are sent after `applied` is recorded.
+- Writes share the `RATELIMIT_TRACKING` budget per endpoint.
+
+CLI (schedule externally; both are safe to repeat or run concurrently):
+- `flask send-deadline-reminders [--date YYYY-MM-DD]`: once a day, after midnight in `APP_TIMEZONE`.
+- `flask send-notification-emails`: every few minutes; sends nothing unless `MAIL_ENABLED` is on and the user opted in.

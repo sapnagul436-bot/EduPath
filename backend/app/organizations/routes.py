@@ -6,7 +6,7 @@ from ..extensions import db
 from ..models import Organization, OrganizationVerification
 from ..models.base import VerificationStatus, utcnow
 from ..schemas.opportunity import OrganizationDecisionIn
-from ..services.notifications import notify
+from ..services import notifications as notif
 from ..services.opportunities import org_for
 from ..utils.api import audit, fail, ok, parse, permission_required, roles_required
 from pydantic import BaseModel, ConfigDict, Field
@@ -87,10 +87,8 @@ def _decide(oid, verdict):
     if org.owner_user_id:
         db.session.flush()
         ok_ = verdict == VerificationStatus.VERIFIED
-        notify(org.owner_user_id, "organization_verified" if ok_ else "organization_rejected",
-               "Organization verified" if ok_ else "Organization verification rejected",
-               "You can now submit opportunities for review." if ok_ else f"Reviewer note: {data.note}",
-               dedupe_key=f"org-{org.id}-{verdict}-{v.id}-{int(utcnow().timestamp())}")
+        notif.notify(org.owner_user_id, "organization_verified" if ok_ else "organization_rejected",
+                     {"note": data.note or ""}, dedupe_key=f"org-{org.id}-{verdict}-{v.id}-{int(utcnow().timestamp())}")
     db.session.commit()
     return ok(org.to_dict())
 

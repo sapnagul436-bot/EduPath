@@ -8,7 +8,8 @@ from .opportunity import (Opportunity, OpportunityCategory, OpportunityEligibleD
                           OpportunityReviewHistory, Organization, OrganizationVerification,
                           opportunity_skills)
 from .student_activity import (AIConversation, AIMessage, ApplicationStatusHistory, ApplicationTracker,
-                               AuditLog, Notification, RecommendationFeedback, RecommendationLog,
+                               AuditLog, Notification, NotificationPreference, RecommendationFeedback,
+                               RecommendationLog,
                                SavedOpportunity, SystemSetting)
 from .user import (Interest, PasswordResetToken, Permission, Role, Skill, StudentProfile, User,
                    role_permissions, student_interests, student_skills)

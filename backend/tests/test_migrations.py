@@ -47,7 +47,7 @@ def test_upgrade_downgrade_upgrade_and_published_requires_verified(tmp_path):
         finally:
             conn.close()
 
-    R_INTERESTS, R_PUBLISHED, R_INITIAL = "c8d2e4f6a7b9", "b7c1d2e3f4a5", "ed6902fabd21"
+    R_TRACKING, R_INTERESTS, R_PUBLISHED, R_INITIAL = "d9e3f5a7b1c2", "c8d2e4f6a7b9", "b7c1d2e3f4a5", "ed6902fabd21"
 
     def table_sql(name):
         conn = sqlite3.connect(path)
@@ -79,6 +79,39 @@ def test_upgrade_downgrade_upgrade_and_published_requires_verified(tmp_path):
     c.close()
     assert "ck_tracker_status" in table_sql("application_trackers") and "note" in hist_columns()
 
+    # a notification written at head (new columns populated) must survive the cycle too
+    c = sqlite3.connect(path)
+    c.execute("insert into notifications (user_id, type, category, title, message_key, params, dedupe_key, is_read, "
+              "created_at) values (1, 'deadline_reminder', 'deadline_reminders', 'T', 'deadline_saved', "
+              "'{\"days_left\": 3}', 'k1', 0, '2030-01-01')")
+    c.commit()
+    c.close()
+
+    def notif_columns():
+        conn = sqlite3.connect(path)
+        try:
+            return {r[1] for r in conn.execute("pragma table_info(notifications)")}
+        finally:
+            conn.close()
+
+    def tables():
+        conn = sqlite3.connect(path)
+        try:
+            return {r[0] for r in conn.execute("select name from sqlite_master where type='table'")}
+        finally:
+            conn.close()
+
+    assert "notification_preferences" in tables() and {"category", "message_key", "params", "read_at",
+                                                       "emailed_at"} <= notif_columns()
+    # step down 0: notification centre removed, rows kept with their original columns
+    assert flask(url, "db", "downgrade", R_TRACKING).returncode == 0
+    assert "notification_preferences" not in tables() and "category" not in notif_columns()
+    c = sqlite3.connect(path)
+    assert c.execute("select type, title from notifications").fetchall() == [("deadline_reminder", "T")]
+    c.close()
+    assert flask(url, "db", "upgrade").returncode == 0  # and straight back up: tracker data still intact below
+    assert "notification_preferences" in tables()
+
     # step down 1: application checks + note removed, related_interests and the publish constraint still present
     assert flask(url, "db", "downgrade", R_INTERESTS).returncode == 0
     assert "ck_tracker_status" not in table_sql("application_trackers") and "note" not in hist_columns()
@@ -101,6 +134,8 @@ def test_upgrade_downgrade_upgrade_and_published_requires_verified(tmp_path):
     assert c.execute("select count(*) from opportunities").fetchone()[0] == 1
     assert c.execute("select status from application_trackers").fetchall() == [("applied",)]
     assert c.execute("select to_status from application_status_history").fetchall() == [("applied",)]
+    assert c.execute("select count(*) from notifications").fetchone()[0] == 1
+    assert c.execute("select category from notifications").fetchone()[0] == "general", "re-added column takes its default"
     c.close()
 
 
@@ -110,4 +145,4 @@ def test_single_alembic_head():
     assert r.returncode == 0, r.stderr[-800:]
     heads = [ln for ln in (r.stdout + r.stderr).splitlines() if "(head)" in ln]
     assert len(heads) == 1, heads
-    assert "d9e3f5a7b1c2" in heads[0]
+    assert "e1f4a6b8c2d3" in heads[0]

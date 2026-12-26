@@ -231,8 +231,12 @@ def update_tracker(user, tracker_id, fields: dict):
         t.personal_deadline = fields["personal_deadline"]
     if changed:
         t.status = new
-        t.history.append(ApplicationStatusHistory(from_status=old, to_status=new, note=fields.get("note"),
-                                                  created_at=utcnow()))
+        entry = ApplicationStatusHistory(from_status=old, to_status=new, note=fields.get("note"), created_at=utcnow())
+        t.history.append(entry)
+        db.session.flush()
+        # same transaction as the change: both persist or neither does. Worded as the student's own record.
+        from . import notifications as notif
+        notif.notify_application_status(t, entry.id, t.opportunity.title)
     t.updated_at = utcnow()
     db.session.commit()
     return t, changed
