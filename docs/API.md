@@ -1,6 +1,6 @@
 # EduPath HTTP API (v1) — hand-written reference
 
-Status: covers the **recommendation**, **saved opportunities**, **application tracker** and **notification** endpoints. Earlier endpoints (auth, academic structure, student profile, opportunities, organizations) are listed in `docs/DEVELOPMENT_CHECKLIST.md`. A generated OpenAPI document is still a to-do (Phase 17); until then this file and the tests (`backend/tests/`) are the contract.
+Status: covers the **recommendation**, **saved opportunities**, **application tracker** and **notification** and **assistant** endpoints. Earlier endpoints (auth, academic structure, student profile, opportunities, organizations) are listed in `docs/DEVELOPMENT_CHECKLIST.md`. A generated OpenAPI document is still a to-do (Phase 17); until then this file and the tests (`backend/tests/`) are the contract.
 
 ## Conventions
 - Base path `/api/v1`. JSON in, JSON out. Session cookie auth (`POST /auth/login`); in production state-changing requests also need the CSRF token from `GET /auth/csrf` (`X-CSRFToken` header).
@@ -80,3 +80,16 @@ Rules:
 CLI (schedule externally; both are safe to repeat or run concurrently):
 - `flask send-deadline-reminders [--date YYYY-MM-DD]`: once a day, after midnight in `APP_TIMEZONE`.
 - `flask send-notification-emails`: every few minutes; sends nothing unless `MAIL_ENABLED` is on and the user opted in.
+
+
+## Assistant
+Base `/api/v1/assistant`. **Students only** (other roles `403`). Rate limit `RATELIMIT_ASSISTANT` (default `20 per minute`) on writes.
+
+| Method / path | Notes |
+|---|---|
+| `POST /assistant/chat` | `{message (1-1000 chars), conversation_id?, language?: en|ur}` → `201` with `conversation_id, language, intent, generated_by ("rules"|"llm"), grounded, user_message, assistant_message`. Omit `conversation_id` to start a conversation. `assistant_message.sources` lists the opportunities the answer used. |
+| `GET /assistant/conversations` | Own conversations, newest first; `page`, `per_page`. |
+| `GET /assistant/conversations/{id}` | With `messages` (oldest first). Someone else's id → `404`. |
+| `DELETE /assistant/conversations/{id}` | Deletes the conversation and its messages. |
+
+Answers are built only from published, verified opportunities and the student's own profile. A `409 conversation_full` is returned after 200 messages.

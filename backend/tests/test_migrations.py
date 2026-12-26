@@ -145,4 +145,4 @@ def test_single_alembic_head():
     assert r.returncode == 0, r.stderr[-800:]
     heads = [ln for ln in (r.stdout + r.stderr).splitlines() if "(head)" in ln]
     assert len(heads) == 1, heads
-    assert "e1f4a6b8c2d3" in heads[0]
+    assert "f2a5b7c9d1e4" in heads[0]

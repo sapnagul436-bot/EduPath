@@ -27,7 +27,7 @@ Status key: ✅ done and tested · 🟡 partly done · ⬜ not started. Only ite
 | 7 | Main frontend | ⬜ | |
 | 8 | AI recommendation engine | ✅ | `ai_engine/` — 135 tests |
 | 9 | Recommendation API integration | ✅ API | `/api/v1/recommendations`: 6 strategies, per-opportunity explanation, feedback, logging, bulk-loaded pool, one application timezone. See "Phase 9 details". No UI yet |
-| 10 | AI assistant | ⬜ | |
+| 10 | AI assistant | ✅ API | `/api/v1/assistant`: grounded, bilingual chat with stored history; rule-based by default, optional LLM behind a grounding guard. See "Phase 10 details". Real LLM provider untested |
 | 11 | Saved opportunities + application tracking | ✅ API | `/api/v1/saved`, `/api/v1/applications` (self-reported tracker with history). See "Phase 11 details" and `docs/API.md`. No UI yet |
 | 12 | Notifications | ✅ API | `/api/v1/notifications` (centre, unread count, read one/all, history, preferences), workflow + tracker notifications, deadline reminders (`flask send-deadline-reminders`), opt-in e-mail dispatch, English/Urdu. See "Phase 12 details" and `docs/API.md`. No UI yet; e-mail untested against a real SMTP server |
 | 13 | Admin dashboard / analytics | ⬜ | |
@@ -160,6 +160,17 @@ Endpoint reference: `docs/API.md`. Branch `feature/phase12-notifications`.
 - The first reminder run for a new student scores their candidates with the engine (fine at current scale; revisit with thousands of students).
 - Organization owners are not told about "verified" (by design, pinned by an existing test).
 - MySQL 8 is still unverified, including this migration. I rendered it to MySQL SQL offline (`flask db upgrade d9e3f5a7b1c2:e1f4a6b8c2d3 --sql`) and read it, which checks syntax only.
+
+## Phase 10 details — guidance assistant (verified by tests)
+
+Reference: `docs/API.md`. Uses the existing `ai_conversations` / `ai_messages` tables (migration `f2a5b7c9d1e4` adds `ai_messages.sources`).
+- **Grounding:** every fact comes from EduPath's database: public (published + verified) opportunities, the student's profile and the recommendation engine (`recommendations.generate` / `explain`). Intents (English and Urdu keywords): search, deadlines, eligibility, how to apply, tracker, profile, help. Asking about a draft, unverified or archived opportunity by its exact title reveals nothing (tested).
+- **No LLM needed:** with `LLM_PROVIDER` empty the deterministic answer is returned; no external calls. With `LLM_PROVIDER=anthropic` plus `LLM_API_KEY`/`LLM_MODEL` the model gets only the retrieved facts in the system prompt (opportunity text is marked as data), and its answer is discarded in favour of the rule-based one if the call fails, the answer is empty/over-long, or it contains a link that was not in the facts. The model is never called when nothing was retrieved.
+- **Honesty:** answers never say an application was submitted; "how to apply" gives the organization's own link and says the tracker is only the student's record.
+- **Bilingual:** Urdu script in the question, or `language=ur`, or the user's preferred language selects Urdu answers and Urdu engine explanations.
+- **Security:** students only (403 for other roles including super admin), conversations private (other users get 404), message ≤ 1000 chars, ≤ 200 messages per conversation, unknown fields rejected, `RATELIMIT_ASSISTANT` (20/min) on chat and delete, audit has ids/intent but never message text.
+- Tests: `test_assistant_api.py` (34). Mutation-checked: allowing non-public titles and disabling the link guard each fail a test.
+- **Limitations:** intent detection is keyword-based (an unusual phrasing falls back to a recommendations search); the Anthropic client has never been run against the live API (tests use a fake provider); one grounded reply per message, no streaming; answers do not use earlier turns for retrieval (history is only passed to the model).
 
 ## Integration of `main` (branch `integration/main-into-foundation`)
 

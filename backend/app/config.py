@@ -36,6 +36,7 @@ class Config:
     RATELIMIT_REGISTER = os.environ.get("RATELIMIT_REGISTER", "10 per hour")
     RATELIMIT_PASSWORD_RESET = os.environ.get("RATELIMIT_PASSWORD_RESET", "5 per hour")
     RATELIMIT_RECOMMEND = os.environ.get("RATELIMIT_RECOMMEND", "60 per minute")
+    RATELIMIT_ASSISTANT = os.environ.get("RATELIMIT_ASSISTANT", "20 per minute")
     RATELIMIT_TRACKING = os.environ.get("RATELIMIT_TRACKING", "120 per minute")  # save/unsave/application writes
     # "closing soon and a good match" alerts: only Eligible opportunities scoring at least this (0-100)
     REMINDER_MIN_RELEVANCE = float(os.environ.get("REMINDER_MIN_RELEVANCE", "60"))

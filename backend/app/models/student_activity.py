@@ -117,6 +117,7 @@ class AIMessage(db.Model):
     conversation_id = db.Column(db.Integer, db.ForeignKey("ai_conversations.id", ondelete="CASCADE"), nullable=False, index=True)
     role = db.Column(db.String(12), nullable=False)  # user|assistant
     content = db.Column(db.Text, nullable=False)
+    sources = db.Column(db.JSON, nullable=True)  # [{opportunity_id, title}] the answer was grounded in
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
 
     def to_dict(self):
