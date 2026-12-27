@@ -61,6 +61,37 @@ def register_cli(app):
         stats = dispatch_pending_emails()
         click.echo(f"Email {'enabled' if stats['enabled'] else 'disabled'}: sent {stats['sent']}, failed {stats['failed']}")
 
+    @app.cli.command("export-openapi")
+    @click.option("--out", default="-", help="File to write (default: stdout).")
+    def export_openapi(out):
+        """Write the OpenAPI document generated from the registered routes."""
+        from .openapi import dumps
+        text = dumps(app)
+        if out == "-":
+            click.echo(text, nl=False)
+        else:
+            with open(out, "w", encoding="utf-8") as fh:
+                fh.write(text)
+            click.echo(f"Wrote {out}")
+
+    @app.cli.command("seed-demo")
+    @click.option("--force", is_flag=True, help="Allow in a production configuration (not recommended).")
+    def seed_demo_cmd(force):
+        """Load sample universities, users and opportunities for demonstration (never for production)."""
+        if os.environ.get("FLASK_ENV", "development") == "production" and not force:
+            raise click.ClickException("Refusing to load demo data into a production configuration. Use --force if you are sure.")
+        from .seed_demo import seed_demo
+        try:
+            stats = seed_demo()
+        except RuntimeError as exc:
+            if "already exists" in str(exc):   # re-running is harmless: report it and succeed
+                click.echo(str(exc))
+                return
+            raise click.ClickException(str(exc))
+        click.echo("Demo data loaded: " + ", ".join(f"{k}={v}" for k, v in stats.items() if k != "password"))
+        click.echo(f"All demo accounts use the password {stats['password']} (e.g. ayesha.khan@example.com, "
+                   "admin.uetm@example.com, reviewer.global@example.com, superadmin@example.com).")
+
     @app.cli.command("create-superadmin")
     @click.option("--email", required=True)
     @click.option("--name", default="Super Admin")

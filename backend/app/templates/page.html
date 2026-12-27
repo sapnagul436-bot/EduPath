@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="EduPath: verified scholarships, internships and opportunities for university students.">
+<title>EduPath</title>
+<link rel="icon" href="data:,">
+<script src="{{ url_for('static', filename='js/boot.js') }}"></script>
+</head>
+<body>
+<div id="nav"></div>
+<main class="wrap" id="app" tabindex="-1"{% if mode %} data-mode="{{ mode }}"{% endif %}>
+  <noscript><p>EduPath needs JavaScript to run. Please enable it in your browser.</p></noscript>
+</main>
+<footer class="site" id="footer"></footer>
+<script src="{{ url_for('static', filename='vendor/bootstrap.bundle.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/i18n.js') }}"></script>
+<script src="{{ url_for('static', filename='js/core.js') }}"></script>
+{% if staff %}<script src="{{ url_for('static', filename='js/manage.js') }}"></script>{% endif %}
+<script src="{{ url_for('static', filename='js/pages/' ~ script ~ '.js') }}"></script>
+</body>
+</html>

@@ -623,7 +623,12 @@ def search(user, p, mode="public"):
     total = q.order_by(None).count()
     rows = _order(q, "latest" if p.sort == "relevance" else p.sort).offset((p.page - 1) * p.per_page).limit(p.per_page).all()
     meta.update(total=total, pages=max(1, -(-total // p.per_page)))
-    return [o.to_dict() for o in rows], meta
+    items = [o.to_dict() for o in rows]
+    if mode == "manage":  # the management screens show only the buttons this person may actually use
+        for o, d in zip(rows, items):
+            d["allowed_actions"] = allowed_actions(user, o)
+            d["can_edit"] = can_edit(user, o)
+    return items, meta
 
 
 def _relevance_page(q, p, student, meta):

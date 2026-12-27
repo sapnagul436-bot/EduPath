@@ -41,6 +41,7 @@ def login_required_api(fn):
         if not current_user.is_authenticated:
             return fail("Authentication required.", 401, "unauthenticated")
         return fn(*a, **kw)
+    wrapper.edupath_auth = {**getattr(fn, "edupath_auth", {}), "login": True}  # read by the OpenAPI generator
     return wrapper
 
 
@@ -54,6 +55,7 @@ def roles_required(*roles):
             if current_user.role_name != "super_admin" and current_user.role_name not in roles:
                 return fail("You do not have permission to perform this action.", 403, "forbidden")
             return fn(*a, **kw)
+        wrapper.edupath_auth = {**getattr(fn, "edupath_auth", {}), "login": True, "roles": list(roles)}
         return wrapper
     return deco
 
@@ -75,6 +77,7 @@ def permission_required(code):
             if not current_user.has_permission(code):
                 return fail("You do not have permission to perform this action.", 403, "forbidden")
             return fn(*a, **kw)
+        wrapper.edupath_auth = {**getattr(fn, "edupath_auth", {}), "login": True, "permission": code}
         return wrapper
     return deco
 

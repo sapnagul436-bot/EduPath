@@ -24,17 +24,17 @@ Status key: ✅ done and tested · 🟡 partly done · ⬜ not started. Only ite
 | 4 | Academic structure | ✅ API | CRUD + soft delete + university scoping. Admin UI pending |
 | 5 | Student profile | ✅ API | Profile, skills, interests, completion. UI pending |
 | 6 | Opportunity management | ✅ API | Create/edit/delete, full review workflow with history + audit, org verification gate, search/filter/sort/paginate, DB-level publish guard. See "Phase 6 details" below. No UI yet |
-| 7 | Main frontend | ⬜ | |
+| 7 | Main frontend | ✅ | Server-rendered shells + vanilla JS on `/api/v1`, Bootstrap 5 vendored (no CDN), English/Urdu with RTL. 16 pages for 5 roles. See "Web frontend" below |
 | 8 | AI recommendation engine | ✅ | `ai_engine/` — 135 tests |
 | 9 | Recommendation API integration | ✅ API | `/api/v1/recommendations`: 6 strategies, per-opportunity explanation, feedback, logging, bulk-loaded pool, one application timezone. See "Phase 9 details". No UI yet |
 | 10 | AI assistant | ✅ API | `/api/v1/assistant`: grounded, bilingual chat with stored history; rule-based by default, optional LLM behind a grounding guard. See "Phase 10 details". Real LLM provider untested |
 | 11 | Saved opportunities + application tracking | ✅ API | `/api/v1/saved`, `/api/v1/applications` (self-reported tracker with history). See "Phase 11 details" and `docs/API.md`. No UI yet |
 | 12 | Notifications | ✅ API | `/api/v1/notifications` (centre, unread count, read one/all, history, preferences), workflow + tracker notifications, deadline reminders (`flask send-deadline-reminders`), opt-in e-mail dispatch, English/Urdu. See "Phase 12 details" and `docs/API.md`. No UI yet; e-mail untested against a real SMTP server |
-| 13 | Admin dashboard / analytics | ⬜ | |
+| 13 | Admin dashboard / analytics | ✅ | `/api/v1/analytics/overview` (role-scoped) + dashboards for organization, reviewer, university admin, super admin. Exports/reports not built |
 | 14 | Streamlit app | ⬜ | |
-| 15 | Integration, seed data (5 unis, 20+ programmes, 15+ students, 30+ opportunities) | ⬜ | `flask seed-core` seeds roles, permissions, 20 categories |
-| 16 | Security and E2E tests | 🟡 | Auth/RBAC/scoping covered; CSRF is on in production config but disabled in tests |
-| 17 | Docs, Docker, OpenAPI | ⬜ | |
+| 15 | Integration, seed data (5 unis, 20+ programmes, 15+ students, 30+ opportunities) | ✅ | `flask seed-demo`: 5 universities, 27 departments, 34 programmes, 16 students, 57 opportunities in every workflow state, all 20 categories. Safe to re-run; refuses production |
+| 16 | Security and E2E tests | ✅ | Auth/RBAC/scoping/CSRF covered by pytest; 87-check real-browser security/responsive run and a full browser workflow run (see below). CSRF is off only in the test config |
+| 17 | Docs, Docker, OpenAPI | 🟡 | `docs/openapi.json` generated from the routes and drift-tested; Docker/compose/nginx written but **never built or run** (no Docker daemon here) |
 
 ## Phase 6 details — opportunity management (verified by tests)
 
@@ -186,6 +186,49 @@ Status: ✅ merged and tested on the integration branch. **Not merged into `main
 - [ ] Tell Raheela about the `/api/profile/{id}` → `/api/v1/students/me` change before merging to `main`
 
 Test status: **328 passed** (277 original, of which one migration test was strengthened, + 51 new), deprecation warnings as errors. Full detail: `docs/INTEGRATION_AUDIT.md`.
+
+## Web frontend, seed data, OpenAPI and deployment (branch `feature/web-app-and-seed-data`)
+
+**Test status: 722 passed** (671 + 51 new: seed 11, analytics 9, web 23, OpenAPI 5, proxy 3), deprecation warnings as errors, SQLite only. Browser scripts are in `tests/e2e/`.
+
+**Run it locally**
+```
+cd backend
+flask --app run db upgrade && flask --app run seed-core && flask --app run seed-demo
+flask --app run run            # http://127.0.0.1:5000   (or: python backend/run.py)
+```
+Demo accounts (all use the password `EduPath@Demo1`, which is public: never load demo data into a real deployment):
+`ayesha.khan@example.com` (student), `org.techbridge@example.com` (organization), `reviewer.global@example.com` and `reviewer.uetm@example.com` (reviewers),
+`admin.uetm@example.com` (university admin, also `admin.uop|nust|lums|aku@example.com`), `superadmin@example.com`.
+
+**Verified in a real browser (Playwright/Chromium against the demo database)**
+- Full workflow (`flow.js`, 25 steps): student registers through the UI → dashboard recommendations → category filter → save + track + status change → saved/applications pages → history → explanations → assistant answer with sources → notifications → Urdu RTL → student blocked from `/admin` and analytics; organization creates and submits → reviewer starts review and verifies (item still invisible publicly) → super admin approves and publishes → item publicly discoverable → student finds it in the UI → organization notified; no uncaught JS errors.
+- All 16 pages for 5 roles load with real data.
+- Security/responsive run (`sec.js`, 87 checks): anonymous 401/redirects; CSRF missing/forged token rejected, valid token accepted; student refused manage/publish/analytics/organizations; mass-assigned `role`/`user_id` has no effect; organization sees only its own items and cannot act on others; reviewer rejects through the UI with a recorded note, cannot publish, cannot manage organizations; university admin and UETM reviewer see only their university's items and cannot read or act on others' unpublished items; global reviewer cannot see university-owned items; analytics are role-scoped; bell badge equals the API unread count; API failure shows an error state with retry; new student sees empty states; Urdu assistant replies in Urdu with `dir=rtl`; 375 px width has no horizontal overflow on any page in English or Urdu.
+- Not browser-tested: Safari/Firefox (Chromium only), screen readers, slow networks.
+
+**Findings fixed along the way**
+- Managed-opportunity list lost its rows after closing the editor; and a reviewer's "pending review" queue dropped an item the moment they started its review (so Verify never appeared). The list now follows the item to its new status.
+- Reviewer dashboard probed an organizations endpoint it may not call, logging a 403 on every visit; it now checks the permission first.
+- Demo data had no university-owned opportunities, so a university admin's dashboard was empty and the scoping rule could not be demonstrated. The seed now adds 14 university-owned and 3 university-restricted organization opportunities.
+- Behind a reverse proxy every client would share one IP, collapsing per-IP rate limits: added opt-in `TRUSTED_PROXY_HOPS` (default 0, so spoofed `X-Forwarded-*` headers are ignored; tested).
+
+**Design decisions to know about**
+- Reviewers hold `opportunity.approve` (Phase 6 permission table) but not `opportunity.publish`; only university admins (own university) and super admins publish.
+- Organization opportunities open to all universities can only be approved and published by a super admin.
+- Production cookies are `Secure` by default; `SESSION_COOKIE_SECURE=false` exists only for plain-HTTP local demos.
+
+**OpenAPI**: `docs/openapi.json` (also served at `GET /api/v1/openapi.json`; regenerate with `flask --app run export-openapi --out ../docs/openapi.json`). It lists every route with authentication, CSRF, role and permission, taken from the real decorators; `test_openapi.py` fails on drift. It does **not** contain per-field request/response schemas or query-parameter lists (see `docs/API.md` and `app/schemas`).
+
+**Deployment files** (`docker/`): Dockerfile (non-root, Gunicorn), `entrypoint.sh` (migrate, `seed-core`, serve; a `scheduler` mode runs the reminder/e-mail/expiry jobs on a loop), `docker-compose.yml` (MySQL 8, web, scheduler, nginx), `nginx.conf`. **Not built or run**: there is no Docker daemon in the development environment. What *was* run: the same migrate → seed-core → Gunicorn sequence in production config against SQLite, including CSRF-protected login and analytics.
+
+**Remaining**
+- [ ] Run `docker compose up --build` and the migrations on a real MySQL 8 (never done; the CHECK constraints need 8.0.16+).
+- [ ] Streamlit analytics app (`streamlit_app/` is still empty).
+- [ ] Organization profile editing and category management screens/endpoints.
+- [ ] Exports/reports; admin screens for academic structure (the API exists).
+- [ ] Real SMTP and live LLM runs; TLS certificates and a production `SECRET_KEY`/database credentials.
+- [ ] Per-page accessibility audit with assistive technology.
 
 ## Next up
 Phase 10 (AI guidance assistant grounded in verified EduPath data), then organization profile management, the reviewer / university-admin / super-admin dashboards, category management, the web frontend, seed data, Streamlit, OpenAPI, Docker and MySQL 8 verification.

@@ -60,6 +60,7 @@ class Config:
     APP_BASE_URL = os.environ.get("APP_BASE_URL", "http://localhost:5000")
     # Deadlines are calendar dates: "today" is evaluated in this IANA timezone (UET Mardan is Asia/Karachi, UTC+5)
     APP_TIMEZONE = os.environ.get("APP_TIMEZONE", "Asia/Karachi")
+    TRUSTED_PROXY_HOPS = int(os.environ.get("TRUSTED_PROXY_HOPS", "0"))  # 0 = never trust X-Forwarded-* headers
 
     LLM_PROVIDER = os.environ.get("LLM_PROVIDER", "")
     LLM_API_KEY = os.environ.get("LLM_API_KEY", "")
@@ -84,7 +85,7 @@ class TestingConfig(Config):
 
 class ProductionConfig(Config):
     DEBUG = False
-    SESSION_COOKIE_SECURE = True
+    SESSION_COOKIE_SECURE = _bool("SESSION_COOKIE_SECURE", True)  # secure by default; set false only for a plain-HTTP local demo
 
     @classmethod
     def validate(cls) -> None:

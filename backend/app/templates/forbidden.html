@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>EduPath</title>
+<script src="{{ url_for('static', filename='js/boot.js') }}"></script></head>
+<body><div id="nav"></div>
+<main class="wrap" id="app"><div class="panel state" role="alert"><h2>This page is not for your account</h2><p>You are signed in, but your role cannot open this page.</p><a class="btn btn-primary" href="{{ home }}">Go to my home</a></div></main>
+<script src="{{ url_for('static', filename='js/i18n.js') }}"></script>
+<script src="{{ url_for('static', filename='js/core.js') }}"></script>
+<script>EduPath.boot({});</script>
+</body></html>

@@ -17,6 +17,10 @@ def create_app(config_name: str | None = None) -> Flask:
 
     app = Flask(__name__)
     app.config.from_object(cfg)
+    hops = int(app.config.get("TRUSTED_PROXY_HOPS", 0) or 0)
+    if hops > 0:  # behind nginx/a load balancer: trust exactly this many proxies for client IP and scheme (rate limits, secure cookies)
+        from werkzeug.middleware.proxy_fix import ProxyFix
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=hops, x_proto=hops, x_host=hops)
     logging.basicConfig(level=logging.INFO)
 
     db.init_app(app)
@@ -40,10 +44,12 @@ def create_app(config_name: str | None = None) -> Flask:
     from .tracking import applications_bp, saved_bp
     from .notifications import bp as notifications_bp
     from .assistant import assistant_bp
+    from .analytics import analytics_bp
+    from .web import bp as web_bp
     from .students import bp as students_bp
     from .universities import bp as academic_bp
     for bp in (auth_bp, academic_bp, students_bp, opportunities_bp, organizations_bp, recommendations_bp,
-               saved_bp, applications_bp, notifications_bp, assistant_bp):
+               saved_bp, applications_bp, notifications_bp, assistant_bp, analytics_bp, web_bp):
         app.register_blueprint(bp)
 
     @app.get("/api/v1/health")
@@ -77,6 +83,8 @@ def create_app(config_name: str | None = None) -> Flask:
         db.session.rollback()
         return _err("server_error", "An unexpected error occurred.", 500)  # never leak internals
 
+    from .openapi import register_openapi
+    register_openapi(app)
     from .cli import register_cli
     register_cli(app)
     return app

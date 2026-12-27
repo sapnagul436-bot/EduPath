@@ -93,3 +93,15 @@ Base `/api/v1/assistant`. **Students only** (other roles `403`). Rate limit `RAT
 | `DELETE /assistant/conversations/{id}` | Deletes the conversation and its messages. |
 
 Answers are built only from published, verified opportunities and the student's own profile. A `409 conversation_full` is returned after 200 messages.
+
+## Analytics (staff)
+`GET /api/v1/analytics/overview` — roles: super_admin, university_admin, reviewer, organization (students get 403). Scoped to the caller: a university admin or reviewer sees only their university's opportunities and students; an organization only its own opportunities. Returns opportunity counts by status and category, items closing within 7 days, the review queue, organizations by verification status (super admin), student counts by department, engagement (saves, tracked applications by status, assistant conversations, a 14-day recommendation series, most saved) and users by role. Student data is aggregate only. Tracked-application counts are self-reported by students.
+
+## Per-student state for one opportunity
+`GET /api/v1/me/opportunity-state/<opportunity_id>` — students only. `{saved, tracker_id, tracker_status}`; 404 if the opportunity is not viewable by the student.
+
+## Managed list
+`GET /api/v1/opportunities/manage` items additionally carry `allowed_actions` (workflow actions this caller may take now) and `can_edit`.
+
+## OpenAPI
+`GET /api/v1/openapi.json` (also committed as `docs/openapi.json`): every route with its auth, CSRF, role and permission. Field-level schemas are not included.
