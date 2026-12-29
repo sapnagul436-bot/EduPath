@@ -1,15 +1,17 @@
 # EduPath
 An AI-Powered University Opportunity Discovery and Personalized Guidance Platform.
 
-> **Status: working application, not yet production-verified (MySQL 8 and Docker builds have not been run).** See [docs/DEVELOPMENT_CHECKLIST.md](docs/DEVELOPMENT_CHECKLIST.md) for what is built and tested.
+> **Status: working application.** Tested on SQLite and on real MySQL 8, and built and smoke-tested in Docker by GitHub Actions. Not verified: live SMTP, a live LLM, TLS/production hosting, browsers other than Chromium. See [docs/AUDIT.md](docs/AUDIT.md) and [docs/DEVELOPMENT_CHECKLIST.md](docs/DEVELOPMENT_CHECKLIST.md).
 
 ## Layout
 - `backend/` – Flask API (`backend/app`), migrations, tests, `run.py`
 - `ai_engine/` – independent, rule-based recommendation engine (no Flask/DB dependency); see its README
 - `legacy/fastapi_prototype/` – archived, unmodified FastAPI prototype (not part of EduPath; see its README and [docs/INTEGRATION_AUDIT.md](docs/INTEGRATION_AUDIT.md))
 - `backend/app/web`, `backend/app/templates`, `backend/app/static` – the web application (pages, vanilla JS, vendored Bootstrap/fonts)
-- `docker/` – Dockerfile, compose, nginx (written, never built here); `docs/openapi.json` – generated API description
-- `streamlit_app/`, `frontend/`, `database/` – empty placeholders (the Streamlit analytics app is not built)
+- `docker/` – Dockerfile, compose (MySQL 8, Redis, web, scheduler, nginx), nginx; `.github/workflows/ci.yml` – tests, MySQL 8 job, Docker build + smoke test
+- `streamlit_app/` – staff-only analytics app that reads the REST API (see its README)
+- `docs/` – API.md, openapi.json, AUDIT.md (gap analysis, bugs, security audit), DEPLOYMENT.md, DEVELOPMENT_CHECKLIST.md, evidence/ (screenshots)
+- `frontend/`, `database/` – empty placeholders
 
 ## Quick start (Windows PowerShell)
 ```powershell
@@ -39,10 +41,18 @@ Every demo account uses the password `EduPath@Demo1`: `ayesha.khan@example.com` 
 `reviewer.global@example.com`, `admin.uetm@example.com` (university admin), `superadmin@example.com`. The data is sample content (example.com links), not real offers.
 
 ## Deploy
-See `docker/docker-compose.yml` (MySQL 8 + Gunicorn + scheduler + nginx) and `.env.example`. Set a real `SECRET_KEY`, database passwords and `TRUSTED_PROXY_HOPS=1` behind nginx; terminate TLS in front. Schedule `flask send-deadline-reminders` daily and `flask send-notification-emails` every few minutes (the compose `scheduler` service does this).
-API description: `docs/openapi.json` or `GET /api/v1/openapi.json`.
+`docker compose --env-file .env -f docker/docker-compose.yml up -d --build` (MySQL 8 + Redis + Gunicorn + scheduler + nginx). Full guide with configuration, migrations, backups and troubleshooting: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). API description: `docs/openapi.json` or `GET /api/v1/openapi.json`.
+
+## Streamlit analytics
+`pip install -r streamlit_app/requirements.txt && EDUPATH_API_URL=http://localhost:5000 streamlit run streamlit_app/app.py` (staff accounts; role-scoped by the API).
 
 ## Tests
-```powershell
-pytest            # ai_engine + backend tests (in-memory SQLite, no MySQL needed)
+```bash
+pip install -r requirements.txt -r streamlit_app/requirements.txt
+pytest -o addopts="" -W error::DeprecationWarning          # ai_engine + backend, in-memory SQLite (6 concurrency tests and 1 Redis test skip)
+# the same suite on a real server (create edupath_test, edupath_test_gw0, edupath_test_gw1 first; unique per xdist worker):
+pip install pytest-xdist
+TEST_DATABASE_URL='mysql+pymysql://user:pw@127.0.0.1:3306/edupath_test?charset=utf8mb4' TEST_REDIS_URL=redis://127.0.0.1:6379/0 \
+  pytest -n 2 -o addopts="" -W error::DeprecationWarning
 ```
+Browser scripts (Playwright, run against the demo database): [tests/e2e/README.md](tests/e2e/README.md).

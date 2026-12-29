@@ -222,13 +222,22 @@ Demo accounts (all use the password `EduPath@Demo1`, which is public: never load
 
 **Deployment files** (`docker/`): Dockerfile (non-root, Gunicorn), `entrypoint.sh` (migrate, `seed-core`, serve; a `scheduler` mode runs the reminder/e-mail/expiry jobs on a loop), `docker-compose.yml` (MySQL 8, web, scheduler, nginx), `nginx.conf`. **Not built or run**: there is no Docker daemon in the development environment. What *was* run: the same migrate → seed-core → Gunicorn sequence in production config against SQLite, including CSRF-protected login and analytics.
 
-**Remaining**
-- [ ] Run `docker compose up --build` and the migrations on a real MySQL 8 (never done; the CHECK constraints need 8.0.16+).
-- [ ] Streamlit analytics app (`streamlit_app/` is still empty).
-- [ ] Organization profile editing and category management screens/endpoints.
-- [ ] Exports/reports; admin screens for academic structure (the API exists).
-- [ ] Real SMTP and live LLM runs; TLS certificates and a production `SECRET_KEY`/database credentials.
-- [ ] Per-page accessibility audit with assistive technology.
+**Superseded by the audit milestone below (the "Remaining" list that stood here is done except as noted there).**
 
-## Next up
-Phase 10 (AI guidance assistant grounded in verified EduPath data), then organization profile management, the reviewer / university-admin / super-admin dashboards, category management, the web frontend, seed data, Streamlit, OpenAPI, Docker and MySQL 8 verification.
+## Audit milestone: MySQL, Docker/CI, new modules (branch `feature/web-app-and-seed-data`)
+Full detail, bug list and security audit: [AUDIT.md](AUDIT.md); deployment: [DEPLOYMENT.md](DEPLOYMENT.md). Screenshots: `docs/evidence/`.
+
+- [x] Organization profile management (`PATCH /organizations/me`, admin detail/edit, suspend; identity change reopens verification)
+- [x] Category management (`/admin/categories`; no delete, immutable slug, only super admin activates/deactivates)
+- [x] Role-scoped reports with CSV/Excel export (`/reports`, page `/reports`)
+- [x] Streamlit analytics app (`streamlit_app/`)
+- [x] Redis-backed shared rate limiting (compose service, warning on `memory://` in production)
+- [x] MySQL 8: migrations up/down/up, drift check, seeds, full suite (815 passed), concurrency tests; defects fixed (see AUDIT.md)
+- [x] GitHub Actions: SQLite suite, MySQL 8 + Redis suite, Docker build + compose smoke test (all green at 4541a49, run 52466969515)
+- [x] Docs: README, API.md, openapi.json, AUDIT.md, DEPLOYMENT.md, e2e README, `.env.example`
+
+**Still open**
+- [ ] Live SMTP and live LLM runs; TLS and a real production host; restore rehearsal against production-sized data.
+- [ ] Browsers other than Chromium; screen-reader audit.
+- [ ] Academic-structure admin screens (API exists); bulk import; CSP header at nginx; dependency CVE scan.
+- [ ] Merge to `main` (needs the owner's approval; `main` is still `026c5d0`).

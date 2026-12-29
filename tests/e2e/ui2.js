@@ -68,13 +68,13 @@ const ok = (n, c, extra) => { steps.push((c ? "PASS " : "FAIL ") + n + (c ? "" :
   // ---- reports
   const st = await mk(); await login(st, "ayesha.khan@example.com"); await st.goto(BASE + "/reports"); await st.waitForSelector("[data-r]");
   ok("student sees exactly their two reports", (await st.locator("[data-r]").count()) === 2);
-  await st.locator("[data-r=my-saved] [data-prev]").click(); await st.waitForSelector("[data-r=my-saved] table, [data-r=my-saved] .muted"); ok("preview renders rows from the API", (await st.locator("[data-r=my-saved] table tbody tr").count()) >= 1);
+  await st.locator("[data-r=my-saved] [data-prev]").click(); await st.waitForSelector("[data-r=my-saved] [data-out] table, [data-r=my-saved] [data-out] .muted"); ok("preview renders rows from the API", (await st.locator("[data-r=my-saved] table tbody tr").count()) >= 1);
   const [dl] = await Promise.all([st.waitForEvent("download"), st.locator("[data-r=my-applications] [data-f=csv]").click()]);
   const file = SH + "/dl-" + dl.suggestedFilename(); await dl.saveAs(file); const txt = fs.readFileSync(file, "utf8");
   ok("CSV downloads with a sensible filename and header row", /^edupath-my-applications-\d{4}-\d\d-\d\d\.csv$/.test(dl.suggestedFilename()) && txt.replace("\ufeff", "").startsWith("tracker_id,opportunity_id,title"), txt.slice(0, 80));
   await st.fill("#rf", "2030-01-02"); await st.fill("#rt", "2030-01-01"); await st.locator("[data-r=my-saved] [data-prev]").click(); await st.waitForTimeout(300);
   ok("an inverted date range is flagged and nothing is requested", (await st.locator("#rerr").innerText()).length > 0);
-  await st.fill("#rf", "2030-01-01"); await st.fill("#rt", "2030-12-31"); await st.locator("[data-r=my-saved] [data-prev]").click(); await st.locator("[data-r=my-saved] .muted:has-text('no data'), [data-r=my-saved] .muted").first().waitFor(); ok("an empty date range shows the empty message", (await st.locator("[data-r=my-saved] [data-out]").innerText()).length > 0);
+  await st.fill("#rf", "2030-01-01"); await st.fill("#rt", "2030-12-31"); await st.locator("[data-r=my-saved] [data-prev]").click(); await st.locator("[data-r=my-saved] [data-out] .muted").first().waitFor(); ok("an empty date range shows the empty message", (await st.locator("[data-r=my-saved] [data-out]").innerText()).length > 0);
   const [dx] = await Promise.all([s.waitForEvent("download"), (async () => { await s.goto(BASE + "/reports"); await s.waitForSelector("[data-r]"); await s.locator("[data-r=opportunities] [data-f=xlsx]").click(); })()]);
   const xf = SH + "/dl-" + dx.suggestedFilename(); await dx.saveAs(xf); const head = fs.readFileSync(xf).subarray(0, 2).toString(); ok("Excel download is a real .xlsx (zip)", head === "PK" && dx.suggestedFilename().endsWith(".xlsx"));
   ok("super admin sees all 6 reports", (await s.locator("[data-r]").count()) === 6);
