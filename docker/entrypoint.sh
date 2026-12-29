@@ -14,6 +14,7 @@ case "${1:-web}" in
   scheduler)
     last_day=""
     while true; do
+      touch /tmp/scheduler.heartbeat   # the container health check looks at this file
       flask --app run send-notification-emails || true
       day=$(date +%Y-%m-%d)
       if [ "$day" != "$last_day" ]; then

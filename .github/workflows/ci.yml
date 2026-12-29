@@ -85,7 +85,8 @@ jobs:
           flask --app run db check
           flask --app run seed-core
           flask --app run seed-demo
-          if flask --app run seed-demo; then echo "seed-demo must refuse to run twice"; exit 1; fi
+          # a second run must change nothing (it reports that and exits 0, so it is safe in automation)
+          out=$(flask --app run seed-demo 2>&1); echo "$out"; echo "$out" | grep -q "nothing was changed"
           flask --app run db downgrade base && flask --app run db upgrade
       - name: Full suite on MySQL (warnings are errors) with the Redis rate-limit test enabled
         run: python -m pytest -n 2 -o addopts="" -W error::DeprecationWarning -p no:cacheprovider -q -rf --tb=short
@@ -115,16 +116,62 @@ jobs:
           SESSION_COOKIE_SECURE=false
           ENV
           docker compose --env-file .env -f docker/docker-compose.yml up -d --no-build
-      - name: Wait for health, then exercise it through nginx
+      - name: Wait for health through nginx
         run: |
           for i in $(seq 1 60); do
             curl -fsS http://localhost:8080/api/v1/health && break
             sleep 5
           done
           curl -fsS http://localhost:8080/api/v1/health
-          curl -fsS http://localhost:8080/api/v1/opportunities?per_page=1 >/dev/null
+          curl -fsS "http://localhost:8080/api/v1/opportunities?per_page=1" >/dev/null
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:8080/api/v1/auth/login -H 'Content-Type: application/json' -d '{"email":"a@b.co","password":"x"}')" = "400"  # CSRF is enforced
           docker compose --env-file .env -f docker/docker-compose.yml ps
-          docker compose --env-file .env -f docker/docker-compose.yml exec -T web flask --app run seed-demo && { echo "seed-demo must be refused in production"; exit 1; } || true
+      - name: Redis rate limit is shared by all Gunicorn workers (and X-Forwarded-For cannot dodge it)
+        run: |
+          B=http://localhost:8080/api/v1; J=$(mktemp)
+          T=$(curl -fsS -c $J $B/auth/csrf | python3 -c 'import sys,json;print(json.load(sys.stdin)["data"]["csrf_token"])')
+          codes=""
+          for i in $(seq 1 13); do
+            c=$(curl -s -o /dev/null -w '%{http_code}' -b $J -c $J -X POST $B/auth/login -H "X-CSRFToken: $T" \
+                -H "X-Forwarded-For: 10.9.8.$i" -H 'Content-Type: application/json' -H 'Connection: close' \
+                -d '{"email":"nobody@example.com","password":"wrong-password"}')
+            codes="$codes $c"
+          done
+          echo "login attempts:$codes"
+          # Limit is 10/minute. With one shared counter the 429s start at attempt 10 or 11 (one earlier request in the
+          # same minute may already have counted). Per-worker counters (3 workers) could not reach 10 before ~attempt 28.
+          first=$(echo $codes | tr ' ' '\n' | grep -n 429 | head -1 | cut -d: -f1)
+          echo "first 429 at attempt: ${first:-none}"
+          test -n "$first" && test "$first" -ge 10 && test "$first" -le 11
+          test "$(echo $codes | tr ' ' '\n' | tail -n +$first | grep -vc 429)" = 0   # throttled from then on
+      - name: Real superadmin sign-in and a role-scoped export through nginx
+        run: |
+          B=http://localhost:8080/api/v1; J=$(mktemp); PW="Ci-$(openssl rand -hex 8)"
+          docker compose --env-file .env -f docker/docker-compose.yml exec -T -e EDUPATH_ADMIN_PASSWORD="$PW" web \
+            flask --app run create-superadmin --email ci-admin@example.com
+          sleep 62   # let the login-rate window from the previous step expire
+          T=$(curl -fsS -c $J $B/auth/csrf | python3 -c 'import sys,json;print(json.load(sys.stdin)["data"]["csrf_token"])')
+          curl -fsS -b $J -c $J -X POST $B/auth/login -H "X-CSRFToken: $T" -H 'Content-Type: application/json' \
+            -d "{\"email\":\"ci-admin@example.com\",\"password\":\"$PW\"}" | grep -q '"super_admin"'
+          curl -fsS -b $J $B/analytics/overview | grep -q '"success":true'
+          curl -fsS -b $J -D - -o /tmp/r.csv "$B/reports/platform-summary?format=csv" | grep -qi 'content-type: text/csv'
+          test -s /tmp/r.csv
+          # the web app pages are served by the container too
+          curl -fsS http://localhost:8080/login | grep -qi "<html"
+      - name: seed-demo is refused in production; jobs are safe to run by hand
+        run: |
+          if docker compose --env-file .env -f docker/docker-compose.yml exec -T web flask --app run seed-demo; then
+            echo "seed-demo must be refused in production"; exit 1; fi
+          for job in send-deadline-reminders send-deadline-reminders send-notification-emails expire-opportunities; do
+            docker compose --env-file .env -f docker/docker-compose.yml exec -T web flask --app run $job
+          done
+      - name: Scheduler container is alive and healthy
+        run: |
+          for i in $(seq 1 30); do
+            st=$(docker inspect -f '{{.State.Health.Status}}' edupath-scheduler-1)
+            [ "$st" = healthy ] && break; sleep 5
+          done
+          echo "scheduler health: $st"; test "$st" = healthy
+          ! docker compose --env-file .env -f docker/docker-compose.yml logs scheduler | grep -q Traceback
       - if: failure()
         run: docker compose --env-file .env -f docker/docker-compose.yml logs --no-color --tail=200

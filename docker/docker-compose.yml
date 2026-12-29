@@ -62,6 +62,12 @@ services:
     image: edupath:latest
     command: ["scheduler"]
     environment: *app-env
+    healthcheck:   # unhealthy if the loop has not started an iteration for 15 minutes (interval is 5 minutes)
+      test: ["CMD-SHELL", "find /tmp/scheduler.heartbeat -mmin -15 | grep -q ."]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
     depends_on: {web: {condition: service_healthy}}
     restart: unless-stopped
 
