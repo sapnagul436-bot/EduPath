@@ -81,6 +81,91 @@
     } catch (e) { onSaved(); E.fail(e); }
   };
 
+
+  /** Organization profile form (the signed-in organization edits its own record). */
+  M.orgProfile = function (box, org, onSaved) {
+    const types = ["company", "ngo", "government", "university", "foundation", "other"];
+    box.innerHTML = '<h2 class="h5">' + esc(t("org_profile")) + '</h2>' + (org.verification_status === "verified" ? '<p class="small muted">' + esc(t("org_profile_hint")) + "</p>" : "") +
+      '<form id="pf" class="row g-2" novalidate>' +
+      '<div class="col-md-6"><label class="form-label" for="pf_name">' + esc(t("of_name")) + '</label><input class="form-control" id="pf_name" name="name" maxlength="200" value="' + esc(org.name) + '"></div>' +
+      '<div class="col-md-6"><label class="form-label" for="pf_type">' + esc(t("of_type")) + '</label><select class="form-select" id="pf_type" name="org_type"><option value="">' + esc(t("ot_none")) + "</option>" +
+        types.map((x) => '<option value="' + x + '"' + (org.org_type === x ? " selected" : "") + ">" + esc(t("ot_" + x)) + "</option>").join("") + "</select></div>" +
+      '<div class="col-md-6"><label class="form-label" for="pf_web">' + esc(t("of_website")) + '</label><input class="form-control" id="pf_web" name="website" type="url" maxlength="255" placeholder="https://" value="' + esc(org.website || "") + '"></div>' +
+      '<div class="col-md-6"><label class="form-label" for="pf_mail">' + esc(t("of_email")) + '</label><input class="form-control" id="pf_mail" name="contact_email" type="email" maxlength="255" value="' + esc(org.contact_email || "") + '"></div>' +
+      '<div class="col-md-6"><label class="form-label" for="pf_country">' + esc(t("of_country")) + '</label><input class="form-control" id="pf_country" name="country" maxlength="80" value="' + esc(org.country || "") + '"></div>' +
+      '<div class="col-md-6"><label class="form-label" for="pf_city">' + esc(t("of_city")) + '</label><input class="form-control" id="pf_city" name="city" maxlength="80" value="' + esc(org.city || "") + '"></div>' +
+      '<div class="col-12"><label class="form-label" for="pf_desc">' + esc(t("of_desc")) + '</label><textarea class="form-control" id="pf_desc" name="description" rows="3" maxlength="5000">' + esc(org.description || "") + "</textarea></div>" +
+      '<div class="col-12"><button class="btn btn-primary" type="submit">' + esc(t("save")) + "</button></div></form>";
+    const f = box.querySelector("#pf");
+    f.onsubmit = (ev) => { ev.preventDefault(); E.submit(f, async (d) => {
+      const r = await E.api("/organizations/me", { method: "PATCH", body: d });
+      E.toast(r.verification_reset ? t("org_reset") : r.changed.length ? t("org_saved") : t("org_nochange"), r.verification_reset ? "err" : "good");
+      if (onSaved) onSaved(r);
+    }); };
+  };
+
+  /** Category management (university admins: create/edit; super admins also activate/deactivate). */
+  M.categories = function (box, sup) {
+    async function run() {
+      E.load(box, async () => {
+        const rows = await E.api("/admin/categories");
+        box.innerHTML = '<details class="mb-3"><summary class="btn btn-outline-primary btn-sm">' + esc(t("cat_new")) + '</summary><form id="cf" class="row g-2 mt-2" novalidate>' +
+          '<div class="col-md-4"><label class="form-label" for="cn">' + esc(t("cat_name")) + '</label><input class="form-control" id="cn" name="name" maxlength="120" required></div>' +
+          '<div class="col-md-4"><label class="form-label" for="cu">' + esc(t("cat_name_ur")) + '</label><input class="form-control" id="cu" name="name_ur" maxlength="120" dir="rtl"></div>' +
+          '<div class="col-md-4"><label class="form-label" for="cs">' + esc(t("cat_slug")) + '</label><input class="form-control" id="cs" name="slug" maxlength="60" pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="research-grants" aria-describedby="csh"><div class="form-text" id="csh">' + esc(t("cat_slug_hint")) + "</div></div>" +
+          '<div class="col-12"><label class="form-label" for="cd">' + esc(t("cat_desc")) + '</label><input class="form-control" id="cd" name="description" maxlength="255"></div>' +
+          '<div class="col-12"><button class="btn btn-primary" type="submit">' + esc(t("save")) + "</button></div></form></details>" +
+          (sup ? "" : '<p class="small muted">' + esc(t("cat_super_only")) + "</p>") +
+          '<div class="table-responsive"><table class="tbl"><thead><tr><th>' + esc(t("cat_name")) + "</th><th>" + esc(t("cat_slug")) + "</th><th>" + esc(t("status")) + "</th><th>" + esc(t("actions")) + "</th></tr></thead><tbody>" +
+          rows.map((c) => '<tr data-c="' + c.id + '"><td>' + esc(c.name) + '<div class="small muted" dir="rtl">' + esc(c.name_ur || "") + '</div><div class="small muted">' + esc(t("cat_used", { n: c.opportunity_count, p: c.published_count })) + "</div></td><td><code>" + esc(c.slug) + '</code></td><td><span class="pill ' + (c.is_active ? "ok" : "plain") + '">' + esc(t(c.is_active ? "cat_active" : "cat_inactive")) + '</span></td><td class="d-flex gap-1 flex-wrap">' +
+            '<button class="btn btn-sm btn-outline-primary" data-edit="' + c.id + '">' + esc(t("edit")) + "</button>" +
+            (sup ? '<button class="btn btn-sm ' + (c.is_active ? "btn-outline-danger" : "btn-primary") + '" data-tog="' + c.id + '" data-to="' + (c.is_active ? "0" : "1") + '">' + esc(t(c.is_active ? "cat_deactivate" : "cat_activate")) + "</button>" : "") +
+            '<div class="w-100" data-form></div></td></tr>').join("") + "</tbody></table></div>";
+        const cf = box.querySelector("#cf");
+        cf.onsubmit = (ev) => { ev.preventDefault(); E.submit(cf, async (d) => { Object.keys(d).forEach((k) => { if (d[k] === "") delete d[k]; }); await E.api("/admin/categories", { method: "POST", body: d }); E.toast(t("cat_created"), "good"); run(); }); };
+        E.$$("[data-tog]", box).forEach((b) => (b.onclick = async () => {
+          const on = b.dataset.to === "1"; if (!on && !confirm(t("cat_confirm_off"))) return; b.disabled = true;
+          try { await E.api("/admin/categories/" + b.dataset.tog, { method: "PATCH", body: { is_active: on } }); E.toast(t("cat_saved"), "good"); run(); } catch (e) { b.disabled = false; E.toast(E.errText(e), "err"); }
+        }));
+        E.$$("[data-edit]", box).forEach((b) => (b.onclick = () => {
+          const c = rows.find((x) => String(x.id) === b.dataset.edit); const slot = b.closest("tr").querySelector("[data-form]");
+          if (slot.innerHTML) { slot.innerHTML = ""; return; }
+          slot.innerHTML = '<form class="row g-2 mt-1" novalidate><div class="col-md-4"><label class="form-label">' + esc(t("cat_name")) + '<input class="form-control" name="name" maxlength="120" value="' + esc(c.name) + '"></label></div>' +
+            '<div class="col-md-4"><label class="form-label">' + esc(t("cat_name_ur")) + '<input class="form-control" name="name_ur" maxlength="120" dir="rtl" value="' + esc(c.name_ur || "") + '"></label></div>' +
+            '<div class="col-md-4"><label class="form-label">' + esc(t("cat_desc")) + '<input class="form-control" name="description" maxlength="255" value="' + esc(c.description || "") + '"></label></div>' +
+            '<div class="col-12 d-flex gap-2"><button class="btn btn-primary btn-sm" type="submit">' + esc(t("save")) + '</button><button class="btn btn-outline-secondary btn-sm" type="button" data-x>' + esc(t("cancel")) + "</button></div></form>";
+          const f = slot.querySelector("form"); f.querySelector("[data-x]").onclick = () => (slot.innerHTML = "");
+          f.onsubmit = (ev) => { ev.preventDefault(); E.submit(f, async (d) => { await E.api("/admin/categories/" + c.id, { method: "PATCH", body: d }); E.toast(t("cat_saved"), "good"); run(); }); };
+        }));
+      });
+    }
+    run();
+  };
+
+  /** All organizations (super administrators): verify, reject, suspend, reactivate. */
+  M.orgTable = function (box, onChange) {
+    let q = "";
+    box.innerHTML = '<label class="visually-hidden" for="oq">' + esc(t("org_search")) + '</label><input class="form-control mb-3" id="oq" type="search" placeholder="' + esc(t("org_search")) + '"><div data-list></div>';
+    box.querySelector("#oq").oninput = E.debounce((e) => { q = e.target.value; run(); }, 350);
+    async function act(id, path, body) { try { await E.api("/organizations/" + id + path, { method: path ? "POST" : "PATCH", body }); E.toast(t("org_done"), "good"); if (onChange) onChange(); run(); } catch (e) { E.toast(E.errText(e), "err"); } }
+    function run() {
+      E.load(box.querySelector("[data-list]"), async () => {
+        const rows = await E.api("/organizations", { query: q ? { q } : {} });
+        const list = box.querySelector("[data-list]");
+        if (!rows.length) { list.innerHTML = E.empty(t("manage_none"), ""); return; }
+        list.innerHTML = '<div class="table-responsive"><table class="tbl"><thead><tr><th>' + esc(t("of_name")) + "</th><th>" + esc(t("of_type")) + "</th><th>" + esc(t("status")) + "</th><th>" + esc(t("actions")) + "</th></tr></thead><tbody>" +
+          rows.map((o) => "<tr><td>" + esc(o.name) + '<div class="small muted">' + esc(o.contact_email) + " · " + esc(t("org_count", { n: o.opportunity_count })) + "</div></td><td>" + esc(o.org_type ? t("ot_" + o.org_type) : "–") + '</td><td><span class="pill ' + (o.verification_status === "verified" ? "ok" : o.verification_status === "rejected" ? "no" : "maybe") + '">' + esc(t("vs_" + o.verification_status)) + '</span> <span class="pill ' + (o.status === "active" ? "plain" : "no") + '">' + esc(t("org_st_" + o.status)) + '</span></td><td class="d-flex gap-1 flex-wrap">' +
+            (o.verification_status !== "verified" ? '<button class="btn btn-sm btn-primary" data-v="' + o.id + '">' + esc(t("act_verify")) + "</button>" : "") +
+            (o.verification_status !== "rejected" ? '<button class="btn btn-sm btn-outline-danger" data-r="' + o.id + '">' + esc(t("act_reject")) + "</button>" : "") +
+            (o.status === "active" ? '<button class="btn btn-sm btn-outline-danger" data-s="' + o.id + '" data-to="suspended">' + esc(t("org_suspend")) + "</button>" : '<button class="btn btn-sm btn-outline-primary" data-s="' + o.id + '" data-to="active">' + esc(t("org_reactivate")) + "</button>") + "</td></tr>").join("") + "</tbody></table></div>";
+        E.$$("[data-v]", list).forEach((b) => (b.onclick = () => act(b.dataset.v, "/verify", {})));
+        E.$$("[data-r]", list).forEach((b) => (b.onclick = () => { const n = prompt(t("note_required")); if (n && n.trim().length >= 3) act(b.dataset.r, "/reject", { note: n }); }));
+        E.$$("[data-s]", list).forEach((b) => (b.onclick = () => { if (b.dataset.to === "suspended" && !confirm(t("org_confirm_suspend"))) return; act(b.dataset.s, "", { status: b.dataset.to }); }));
+      });
+    }
+    run();
+  };
+
   /** Organization verification queue (reviewers and super admins). */
   M.orgQueue = async function (box, onChange) {
     E.load(box, async () => {

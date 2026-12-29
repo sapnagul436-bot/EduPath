@@ -140,8 +140,10 @@ def list_saved(user, *, page=1, per_page=20, category=None, availability_filter=
         col = Opportunity.deadline.asc() if order == "asc" else Opportunity.deadline.desc()
         query = query.order_by(Opportunity.deadline.is_(None), col, SavedOpportunity.id.desc())  # no-deadline last
     else:
-        query = query.order_by(SavedOpportunity.created_at.asc() if order == "asc" else SavedOpportunity.created_at.desc(),
-                               SavedOpportunity.id.desc())
+        # MySQL DATETIME has whole-second precision, so saves made within one second tie: break ties by id, in the
+        # same direction as the requested order (oldest first must also mean first saved first).
+        query = query.order_by(*((SavedOpportunity.created_at.asc(), SavedOpportunity.id.asc()) if order == "asc"
+                                 else (SavedOpportunity.created_at.desc(), SavedOpportunity.id.desc())))
     rows, meta = _page(query, page, per_page)
     tracked = {t.opportunity_id: t for t in ApplicationTracker.query.filter(
         ApplicationTracker.user_id == user.id,

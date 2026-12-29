@@ -145,4 +145,17 @@ def test_single_alembic_head():
     assert r.returncode == 0, r.stderr[-800:]
     heads = [ln for ln in (r.stdout + r.stderr).splitlines() if "(head)" in ln]
     assert len(heads) == 1, heads
-    assert "f2a5b7c9d1e4" in heads[0]
+    assert "b7c9d1e3f5a6" in heads[0]
+
+
+def test_every_timestamp_column_keeps_microseconds_on_mysql():
+    """DATETIME without a fraction ties rows written within one second (MySQL). Guard every column, now and later."""
+    from sqlalchemy import DateTime
+    from sqlalchemy.dialects import mysql
+    from app.extensions import db
+    bad = []
+    for table in db.metadata.sorted_tables:
+        for col in table.columns:
+            if isinstance(col.type, DateTime) and not str(col.type.compile(dialect=mysql.dialect())).startswith("DATETIME(6)"):
+                bad.append(f"{table.name}.{col.name}")
+    assert not bad, f"use DateTime6 (models/base.py) for: {bad}"

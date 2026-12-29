@@ -7,6 +7,8 @@ from flask import Blueprint, current_app
 from flask_login import current_user, login_user, logout_user
 from flask_wtf.csrf import generate_csrf
 
+from sqlalchemy.exc import IntegrityError
+
 from ..extensions import db, limiter
 from ..models import (Organization, OrganizationVerification, PasswordResetToken, Role, StudentProfile,
                       User)
@@ -62,9 +64,13 @@ def register_student():
     profiles.set_skills(prof, data.skills)
     profiles.set_interests(prof, data.interests)
     db.session.add(user)
-    db.session.flush()
-    audit("student.register", "user", user.id, actor_id=user.id)
-    db.session.commit()
+    try:
+        db.session.flush()
+        audit("student.register", "user", user.id, actor_id=user.id)
+        db.session.commit()
+    except IntegrityError:  # two simultaneous sign-ups with one email: the unique index is the arbiter
+        db.session.rollback()
+        return fail("An account with this email already exists.", 409, "email_taken")
     login_user(user)
     return ok(user.to_dict(), 201)
 
@@ -84,16 +90,22 @@ def register_organization():
     user = User(email=email, full_name=data.contact_name.strip(), role_id=role.id)
     user.set_password(data.password)
     db.session.add(user)
-    db.session.flush()
-    org = Organization(owner_user_id=user.id, name=data.organization_name.strip(), org_type=data.org_type,
-                       website=data.website, contact_email=email, description=data.description,
-                       country=data.country, city=data.city)
-    db.session.add(org)
-    db.session.flush()
-    db.session.add(OrganizationVerification(organization_id=org.id, evidence_url=data.evidence_url,
-                                            evidence_note=data.evidence_note))
-    audit("organization.register", "organization", org.id, actor_id=user.id)
-    db.session.commit()
+    try:
+        db.session.flush()
+        org = Organization(owner_user_id=user.id, name=data.organization_name.strip(), org_type=data.org_type,
+                           website=data.website, contact_email=email, description=data.description,
+                           country=data.country, city=data.city)
+        db.session.add(org)
+        db.session.flush()
+        db.session.add(OrganizationVerification(organization_id=org.id, evidence_url=data.evidence_url,
+                                                evidence_note=data.evidence_note))
+        audit("organization.register", "organization", org.id, actor_id=user.id)
+        db.session.commit()
+    except IntegrityError:  # lost a race on the unique email (or organization name)
+        db.session.rollback()
+        if User.query.filter(db.func.lower(User.email) == email).first():
+            return fail("An account with this email already exists.", 409, "email_taken")
+        return fail("An organization with this name already exists.", 409, "organization_taken")
     login_user(user)
     return ok({"user": user.to_dict(), "organization": org.to_dict()}, 201)
 

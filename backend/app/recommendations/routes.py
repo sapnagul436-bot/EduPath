@@ -49,7 +49,7 @@ def list_recommendations():
 @roles_required("student")
 def my_feedback():
     rows = (RecommendationFeedback.query.filter_by(user_id=current_user.id)
-            .order_by(RecommendationFeedback.created_at.desc()).limit(200).all())
+            .order_by(RecommendationFeedback.created_at.desc(), RecommendationFeedback.id.desc()).limit(200).all())
     return ok([{"opportunity_id": r.opportunity_id, "useful": r.useful, "comment": r.comment,
                 "created_at": r.created_at.isoformat()} for r in rows])
 

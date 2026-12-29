@@ -1,6 +1,6 @@
 """Saved items, application tracking, notifications, AI chat, recommendation logs, audit, settings."""
 from ..extensions import db
-from .base import ApplicationStatus, TimestampMixin, utcnow
+from .base import DateTime6, ApplicationStatus, TimestampMixin, utcnow
 
 
 class SavedOpportunity(db.Model):
@@ -9,7 +9,7 @@ class SavedOpportunity(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     opportunity_id = db.Column(db.Integer, db.ForeignKey("opportunities.id", ondelete="CASCADE"), nullable=False)
-    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    created_at = db.Column(DateTime6, nullable=False, default=utcnow)
     opportunity = db.relationship("Opportunity")
 
 
@@ -26,7 +26,7 @@ class ApplicationTracker(db.Model, TimestampMixin):
     personal_deadline = db.Column(db.Date)
     opportunity = db.relationship("Opportunity")
     history = db.relationship("ApplicationStatusHistory", cascade="all, delete-orphan",
-                              order_by="ApplicationStatusHistory.created_at")
+                              order_by=lambda: (ApplicationStatusHistory.created_at, ApplicationStatusHistory.id))  # id breaks same-second ties (MySQL DATETIME has no fractions)
 
     def to_dict(self):
         return {"id": self.id, "opportunity_id": self.opportunity_id, "status": self.status,
@@ -48,7 +48,7 @@ class ApplicationStatusHistory(db.Model):
     from_status = db.Column(db.String(25))
     to_status = db.Column(db.String(25), nullable=False)
     note = db.Column(db.Text)
-    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    created_at = db.Column(DateTime6, nullable=False, default=utcnow)
 
     def to_dict(self):
         return {"from_status": self.from_status, "to_status": self.to_status, "note": self.note,
@@ -78,9 +78,9 @@ class Notification(db.Model):
     opportunity_id = db.Column(db.Integer, db.ForeignKey("opportunities.id", ondelete="CASCADE"))
     dedupe_key = db.Column(db.String(120), nullable=False)
     is_read = db.Column(db.Boolean, nullable=False, default=False)
-    read_at = db.Column(db.DateTime)
-    emailed_at = db.Column(db.DateTime)
-    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    read_at = db.Column(DateTime6)
+    emailed_at = db.Column(DateTime6)
+    created_at = db.Column(DateTime6, nullable=False, default=utcnow)
 
 
 class NotificationPreference(db.Model):
@@ -92,7 +92,7 @@ class NotificationPreference(db.Model):
     saved_opportunity_updates = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true())
     review_updates = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true())
     reminder_days = db.Column(db.String(40), nullable=False, default="7,3,1", server_default="7,3,1")
-    updated_at = db.Column(db.DateTime, nullable=False, default=utcnow, onupdate=utcnow)
+    updated_at = db.Column(DateTime6, nullable=False, default=utcnow, onupdate=utcnow)
 
 
 class AIConversation(db.Model, TimestampMixin):
@@ -118,7 +118,7 @@ class AIMessage(db.Model):
     role = db.Column(db.String(12), nullable=False)  # user|assistant
     content = db.Column(db.Text, nullable=False)
     sources = db.Column(db.JSON, nullable=True)  # [{opportunity_id, title}] the answer was grounded in
-    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    created_at = db.Column(DateTime6, nullable=False, default=utcnow)
 
     def to_dict(self):
         return {"id": self.id, "role": self.role, "content": self.content,
@@ -138,7 +138,7 @@ class RecommendationLog(db.Model):
     success = db.Column(db.Boolean, nullable=False, default=True)
     error = db.Column(db.String(500))
     results_json = db.Column(db.JSON)  # [{opportunity_id, score, eligibility, category}]
-    created_at = db.Column(db.DateTime, nullable=False, default=utcnow, index=True)
+    created_at = db.Column(DateTime6, nullable=False, default=utcnow, index=True)
 
 
 class RecommendationFeedback(db.Model):
@@ -149,7 +149,7 @@ class RecommendationFeedback(db.Model):
     opportunity_id = db.Column(db.Integer, db.ForeignKey("opportunities.id", ondelete="CASCADE"), nullable=False)
     useful = db.Column(db.Boolean, nullable=False)
     comment = db.Column(db.String(500))
-    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    created_at = db.Column(DateTime6, nullable=False, default=utcnow)
 
 
 class AuditLog(db.Model):
@@ -161,7 +161,7 @@ class AuditLog(db.Model):
     entity_id = db.Column(db.Integer)
     detail = db.Column(db.JSON)
     ip_address = db.Column(db.String(45))
-    created_at = db.Column(db.DateTime, nullable=False, default=utcnow, index=True)
+    created_at = db.Column(DateTime6, nullable=False, default=utcnow, index=True)
 
     def to_dict(self):
         return {"id": self.id, "actor_id": self.actor_id, "action": self.action,
@@ -174,4 +174,4 @@ class SystemSetting(db.Model):
     key = db.Column(db.String(100), primary_key=True)
     value = db.Column(db.JSON)
     description = db.Column(db.String(255))
-    updated_at = db.Column(db.DateTime, nullable=False, default=utcnow, onupdate=utcnow)
+    updated_at = db.Column(DateTime6, nullable=False, default=utcnow, onupdate=utcnow)

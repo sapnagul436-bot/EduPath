@@ -27,6 +27,7 @@ PAGES = {
     "/applications": ("applications", ("student",), None, False),
     "/assistant": ("assistant", ("student",), None, False),
     "/notifications": ("notifications", ALL_ROLES, None, False),
+    "/reports": ("reports", ALL_ROLES, None, False),
     "/organization": ("org", ("organization",), None, True),
     "/review": ("review", ("reviewer",), None, True),
     "/admin": ("admin", ("university_admin",), "admin", True),

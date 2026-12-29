@@ -45,6 +45,15 @@ def login_required_api(fn):
     return wrapper
 
 
+def declares_auth(**meta):
+    """Documentation-only marker for a view that enforces authentication/authorization *inside* its body
+    (e.g. a per-object check). It changes no behaviour; the OpenAPI generator and the RBAC matrix test read it."""
+    def deco(fn):
+        fn.edupath_auth = {**getattr(fn, "edupath_auth", {}), **meta}
+        return fn
+    return deco
+
+
 def roles_required(*roles):
     """Allow only the named roles (super_admin always passes)."""
     def deco(fn):

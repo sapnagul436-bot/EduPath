@@ -2,7 +2,7 @@
 from datetime import timedelta
 
 import pytest
-from sqlalchemy.exc import IntegrityError
+from .db_checks import check_violation
 
 from app.extensions import db
 from app.models import AuditLog, Notification, Opportunity, User
@@ -152,7 +152,7 @@ def test_publish_blocked_when_verification_missing_even_if_status_forced(world):
 def test_database_refuses_published_unverified_row(world):
     o = add_opp("DB guard", owner_university_id=world.A["uni"])
     o.verification_status = "unverified"
-    with pytest.raises(IntegrityError):
+    with check_violation():
         db.session.commit()
     db.session.rollback()
 

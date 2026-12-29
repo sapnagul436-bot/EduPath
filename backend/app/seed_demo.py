@@ -258,6 +258,7 @@ def seed_demo() -> dict:
         d = _ok(c.post("/api/v1/auth/register-organization", json=dict(
             contact_name=name.split()[0] + " Contact", email=email, password=DEMO_PASSWORD, organization_name=name,
             evidence_url="https://example.com/about")), f"register {email}")
+        db.session.rollback()  # end this session's snapshot: the API call above committed in another session (MySQL REPEATABLE READ)
         o = db.session.get(Organization, d["organization"]["id"])
         o.org_type = kind
         if verified:
@@ -275,6 +276,7 @@ def seed_demo() -> dict:
             department_id=dept[(short, dname)].id, programme_id=prog[(short, pname)].id, degree_level=level,
             semester=sem, cgpa=cgpa, skills=skills, interests=interests)), f"register {email}")
         if lang != "en":
+            db.session.rollback()  # see above: make the user the API just registered visible
             User.query.filter_by(email=email).one().preferred_language = lang
             db.session.commit()
         students[email] = c
@@ -370,6 +372,7 @@ def seed_demo() -> dict:
                                                              "status": "planning_to_apply"}), "track")["id"]
         _ok(ayesha.patch(f"/api/v1/applications/{tid}", json={"status": "applied", "note": "Sent my CV on the sample page."}), "applied")
     from .services.notifications import send_deadline_reminders
+    db.session.rollback()  # fresh snapshot: the rows above were written by API sessions
     send_deadline_reminders()
     db.session.commit()
     return {"universities": len(UNIS), "departments": len(dept), "programmes": len(prog),

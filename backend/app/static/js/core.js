@@ -12,6 +12,7 @@
     if (params) for (const k in params) s = s.split("{" + k + "}").join(params[k]);
     return s;
   };
+  E.hasKey = (key) => !!((window.EDUPATH_I18N || {}).en || {})[key];
   const t = E.t;
   E.setLang = function (l) {
     try { localStorage.setItem("edupath.lang", l); } catch (e) {}
@@ -158,11 +159,11 @@
   // ---------------------------------------------------------------- session & navigation
   E.home = (u) => !u ? "/" : ({ student: "/dashboard", organization: "/organization", reviewer: "/review", university_admin: "/admin", super_admin: "/superadmin" }[u.role] || "/");
   const NAV = {
-    student: [["/dashboard", "nav_home"], ["/opportunities", "nav_discover"], ["/recommendations", "nav_recs"], ["/saved", "nav_saved"], ["/applications", "nav_apps"], ["/assistant", "nav_assistant"], ["/profile", "nav_profile"]],
-    organization: [["/organization", "nav_org"], ["/opportunities", "nav_discover"]],
-    reviewer: [["/review", "nav_review"], ["/opportunities", "nav_discover"]],
-    university_admin: [["/admin", "nav_admin"], ["/opportunities", "nav_discover"]],
-    super_admin: [["/superadmin", "nav_super"], ["/opportunities", "nav_discover"]],
+    student: [["/dashboard", "nav_home"], ["/opportunities", "nav_discover"], ["/recommendations", "nav_recs"], ["/saved", "nav_saved"], ["/applications", "nav_apps"], ["/assistant", "nav_assistant"], ["/profile", "nav_profile"], ["/reports", "nav_reports"]],
+    organization: [["/organization", "nav_org"], ["/opportunities", "nav_discover"], ["/reports", "nav_reports"]],
+    reviewer: [["/review", "nav_review"], ["/opportunities", "nav_discover"], ["/reports", "nav_reports"]],
+    university_admin: [["/admin", "nav_admin"], ["/opportunities", "nav_discover"], ["/reports", "nav_reports"]],
+    super_admin: [["/superadmin", "nav_super"], ["/opportunities", "nav_discover"], ["/reports", "nav_reports"]],
   };
   E.me = async function () {
     try { return await E.api("/auth/me"); } catch (e) { if (e.status === 401) return null; throw e; }

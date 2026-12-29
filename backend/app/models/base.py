@@ -1,6 +1,8 @@
 """Shared model mixins and constants."""
 from datetime import datetime, timezone
 
+from sqlalchemy.dialects import mysql
+
 from ..extensions import db
 
 
@@ -9,13 +11,18 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
+# Every timestamp keeps microseconds on MySQL (DATETIME(6)). Plain DATETIME has whole-second precision there, so rows
+# written within one second would tie and "most recently updated" / history ordering would be a guess.
+DateTime6 = db.DateTime().with_variant(mysql.DATETIME(fsp=6), "mysql")
+
+
 class TimestampMixin:
-    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
-    updated_at = db.Column(db.DateTime, nullable=False, default=utcnow, onupdate=utcnow)
+    created_at = db.Column(DateTime6, nullable=False, default=utcnow)
+    updated_at = db.Column(DateTime6, nullable=False, default=utcnow, onupdate=utcnow)
 
 
 class SoftDeleteMixin:
-    deleted_at = db.Column(db.DateTime, nullable=True, index=True)
+    deleted_at = db.Column(DateTime6, nullable=True, index=True)
 
     @property
     def is_deleted(self) -> bool:

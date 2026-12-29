@@ -13,7 +13,7 @@ x-app-env: &app-env
   APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8080}
   SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-true}
   TRUSTED_PROXY_HOPS: "1"
-  RATELIMIT_STORAGE_URI: ${RATELIMIT_STORAGE_URI:-memory://}
+  RATELIMIT_STORAGE_URI: ${RATELIMIT_STORAGE_URI:-redis://redis:6379/0}  # shared by every Gunicorn worker
   MAIL_ENABLED: ${MAIL_ENABLED:-false}
   MAIL_SERVER: ${MAIL_SERVER:-}
   MAIL_PORT: ${MAIL_PORT:-587}
@@ -41,11 +41,21 @@ services:
       retries: 12
     restart: unless-stopped
 
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]   # rate-limit counters only; losing them is harmless
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
   web:
     build: {context: .., dockerfile: docker/Dockerfile}
     image: edupath:latest
     environment: *app-env
-    depends_on: {db: {condition: service_healthy}}
+    depends_on: {db: {condition: service_healthy}, redis: {condition: service_healthy}}
     restart: unless-stopped
 
   scheduler:

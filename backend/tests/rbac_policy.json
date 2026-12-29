@@ -1,0 +1,232 @@
+{
+ "DELETE /api/v1/applications/{app_id}": [
+  "student"
+ ],
+ "DELETE /api/v1/assistant/conversations/{cid}": [
+  "student"
+ ],
+ "DELETE /api/v1/campuses/{cid}": [
+  "super_admin",
+  "university_admin"
+ ],
+ "DELETE /api/v1/departments/{did}": [
+  "super_admin",
+  "university_admin"
+ ],
+ "DELETE /api/v1/faculties/{fid}": [
+  "super_admin",
+  "university_admin"
+ ],
+ "DELETE /api/v1/opportunities/{oid}": [
+  "organization",
+  "reviewer",
+  "super_admin",
+  "university_admin"
+ ],
+ "DELETE /api/v1/programmes/{pid}": [
+  "super_admin",
+  "university_admin"
+ ],
+ "DELETE /api/v1/saved/{opportunity_id}": [
+  "student"
+ ],
+ "DELETE /api/v1/universities/{uid}": [
+  "super_admin"
+ ],
+ "GET /api/v1/admin/categories": [
+  "super_admin",
+  "university_admin"
+ ],
+ "GET /api/v1/analytics/overview": [
+  "organization",
+  "reviewer",
+  "super_admin",
+  "university_admin"
+ ],
+ "GET /api/v1/applications": [
+  "student"
+ ],
+ "GET /api/v1/applications/statuses": [
+  "student"
+ ],
+ "GET /api/v1/applications/{app_id}": [
+  "student"
+ ],
+ "GET /api/v1/assistant/conversations": [
+  "student"
+ ],
+ "GET /api/v1/assistant/conversations/{cid}": [
+  "student"
+ ],
+ "GET /api/v1/auth/csrf": "public",
+ "GET /api/v1/auth/me": "any_signed_in",
+ "GET /api/v1/campuses": "public",
+ "GET /api/v1/departments": "public",
+ "GET /api/v1/faculties": "public",
+ "GET /api/v1/health": "public",
+ "GET /api/v1/me/opportunity-state/{oid}": "any_signed_in",
+ "GET /api/v1/notifications": "any_signed_in",
+ "GET /api/v1/notifications/preferences": "any_signed_in",
+ "GET /api/v1/notifications/unread-count": "any_signed_in",
+ "GET /api/v1/openapi.json": "public",
+ "GET /api/v1/opportunities": "public",
+ "GET /api/v1/opportunities/manage": [
+  "organization",
+  "reviewer",
+  "super_admin",
+  "university_admin"
+ ],
+ "GET /api/v1/opportunities/{oid}": "public",
+ "GET /api/v1/opportunities/{oid}/history": "any_signed_in",
+ "GET /api/v1/opportunities/{oid}/related": "public",
+ "GET /api/v1/opportunity-categories": "public",
+ "GET /api/v1/organizations": [
+  "super_admin"
+ ],
+ "GET /api/v1/organizations/me": [
+  "organization",
+  "super_admin"
+ ],
+ "GET /api/v1/organizations/{oid}": [
+  "super_admin"
+ ],
+ "GET /api/v1/programmes": "public",
+ "GET /api/v1/recommendations": [
+  "student"
+ ],
+ "GET /api/v1/recommendations/feedback": [
+  "student"
+ ],
+ "GET /api/v1/recommendations/{oid}": [
+  "student"
+ ],
+ "GET /api/v1/reports": "any_signed_in",
+ "GET /api/v1/reports/{key}": "any_signed_in",
+ "GET /api/v1/saved": [
+  "student"
+ ],
+ "GET /api/v1/students/me": [
+  "student",
+  "super_admin"
+ ],
+ "GET /api/v1/students/me/completion": [
+  "student",
+  "super_admin"
+ ],
+ "GET /api/v1/universities": "public",
+ "GET /api/v1/universities/{uid}": "public",
+ "PATCH /api/v1/admin/categories/{cid}": [
+  "super_admin",
+  "university_admin"
+ ],
+ "PATCH /api/v1/applications/{app_id}": [
+  "student"
+ ],
+ "PATCH /api/v1/campuses/{cid}": [
+  "super_admin",
+  "university_admin"
+ ],
+ "PATCH /api/v1/departments/{did}": [
+  "super_admin",
+  "university_admin"
+ ],
+ "PATCH /api/v1/faculties/{fid}": [
+  "super_admin",
+  "university_admin"
+ ],
+ "PATCH /api/v1/notifications/preferences": "any_signed_in",
+ "PATCH /api/v1/opportunities/{oid}": [
+  "organization",
+  "reviewer",
+  "super_admin",
+  "university_admin"
+ ],
+ "PATCH /api/v1/organizations/me": [
+  "organization",
+  "super_admin"
+ ],
+ "PATCH /api/v1/organizations/{oid}": [
+  "super_admin"
+ ],
+ "PATCH /api/v1/programmes/{pid}": [
+  "super_admin",
+  "university_admin"
+ ],
+ "PATCH /api/v1/students/me": [
+  "student",
+  "super_admin"
+ ],
+ "PATCH /api/v1/universities/{uid}": [
+  "super_admin",
+  "university_admin"
+ ],
+ "POST /api/v1/admin/categories": [
+  "super_admin",
+  "university_admin"
+ ],
+ "POST /api/v1/applications": [
+  "student"
+ ],
+ "POST /api/v1/assistant/chat": [
+  "student"
+ ],
+ "POST /api/v1/auth/change-password": "any_signed_in",
+ "POST /api/v1/auth/login": "public",
+ "POST /api/v1/auth/logout": "any_signed_in",
+ "POST /api/v1/auth/password-reset/confirm": "public",
+ "POST /api/v1/auth/password-reset/request": "public",
+ "POST /api/v1/auth/register": "public",
+ "POST /api/v1/auth/register-organization": "public",
+ "POST /api/v1/campuses": [
+  "super_admin",
+  "university_admin"
+ ],
+ "POST /api/v1/departments": [
+  "super_admin",
+  "university_admin"
+ ],
+ "POST /api/v1/faculties": [
+  "super_admin",
+  "university_admin"
+ ],
+ "POST /api/v1/notifications/read-all": "any_signed_in",
+ "POST /api/v1/notifications/{nid}/read": "any_signed_in",
+ "POST /api/v1/opportunities": [
+  "organization",
+  "reviewer",
+  "super_admin",
+  "university_admin"
+ ],
+ "POST /api/v1/opportunities/{oid}/{action}": "any_signed_in",
+ "POST /api/v1/organizations/me/verification": [
+  "organization",
+  "super_admin"
+ ],
+ "POST /api/v1/organizations/{oid}/reject": [
+  "super_admin"
+ ],
+ "POST /api/v1/organizations/{oid}/verify": [
+  "super_admin"
+ ],
+ "POST /api/v1/programmes": [
+  "super_admin",
+  "university_admin"
+ ],
+ "POST /api/v1/recommendations/{oid}/feedback": [
+  "student"
+ ],
+ "POST /api/v1/saved": [
+  "student"
+ ],
+ "POST /api/v1/universities": [
+  "super_admin"
+ ],
+ "PUT /api/v1/students/me/interests": [
+  "student",
+  "super_admin"
+ ],
+ "PUT /api/v1/students/me/skills": [
+  "student",
+  "super_admin"
+ ]
+}

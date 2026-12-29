@@ -4,7 +4,7 @@ from flask_login import UserMixin
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from ..extensions import db, login_manager
-from .base import SoftDeleteMixin, Status, TimestampMixin, utcnow
+from .base import DateTime6, SoftDeleteMixin, Status, TimestampMixin, utcnow
 
 role_permissions = db.Table(
     "role_permissions",
@@ -42,9 +42,9 @@ class User(UserMixin, db.Model, TimestampMixin, SoftDeleteMixin):
     status = db.Column(db.String(20), nullable=False, default=Status.ACTIVE, index=True)
     preferred_language = db.Column(db.String(5), nullable=False, default="en")
     email_notifications = db.Column(db.Boolean, nullable=False, default=True)
-    last_login_at = db.Column(db.DateTime)
+    last_login_at = db.Column(DateTime6)
     failed_logins = db.Column(db.Integer, nullable=False, default=0)
-    locked_until = db.Column(db.DateTime)
+    locked_until = db.Column(DateTime6)
 
     role = db.relationship("Role", lazy="joined")
     profile = db.relationship("StudentProfile", back_populates="user", uselist=False, cascade="all, delete-orphan")
@@ -183,6 +183,6 @@ class PasswordResetToken(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     token_hash = db.Column(db.String(64), nullable=False, unique=True)
-    expires_at = db.Column(db.DateTime, nullable=False)
-    used_at = db.Column(db.DateTime)
-    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    expires_at = db.Column(DateTime6, nullable=False)
+    used_at = db.Column(DateTime6)
+    created_at = db.Column(DateTime6, nullable=False, default=utcnow)

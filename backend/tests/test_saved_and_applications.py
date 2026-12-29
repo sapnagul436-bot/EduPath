@@ -5,6 +5,8 @@ import pytest
 from sqlalchemy import event
 from sqlalchemy.exc import IntegrityError
 
+from .db_checks import check_violation
+
 from app.extensions import db
 from app.models import (ApplicationStatusHistory, ApplicationTracker, AuditLog, Opportunity, SavedOpportunity, User)
 from app.services import opportunities as opp_svc
@@ -285,12 +287,12 @@ def test_unique_and_check_constraints_in_the_database(world, opps):
         db.session.commit()
     db.session.rollback()
     db.session.add(ApplicationTracker(user_id=uid(), opportunity_id=opps["b"].id, status="submitted_to_org"))
-    with pytest.raises(IntegrityError):
+    with check_violation():
         db.session.commit()
     db.session.rollback()
     t = ApplicationTracker.query.one()
     db.session.add(ApplicationStatusHistory(tracker_id=t.id, to_status="bogus"))
-    with pytest.raises(IntegrityError):
+    with check_violation():
         db.session.commit()
     db.session.rollback()
 
@@ -504,7 +506,8 @@ def test_delete_removes_record_and_history_but_not_the_opportunity(world, opps):
 def test_account_level_cascade_removes_student_data(world, opps):
     save(world.student, opps["a"])
     track(world.student, opps["a"])
-    db.session.execute(db.text("PRAGMA foreign_keys=ON"))
+    if db.engine.dialect.name == "sqlite":  # SQLite enforces foreign keys only when asked; MySQL always does
+        db.session.execute(db.text("PRAGMA foreign_keys=ON"))
     db.session.delete(db.session.get(User, uid()))
     db.session.commit()
     assert SavedOpportunity.query.count() == 0 and ApplicationTracker.query.count() == 0
@@ -573,3 +576,23 @@ def test_write_endpoints_are_rate_limited_but_reads_are_not(limited, world, opps
     assert codes == [201, 200, 200, 429, 429]
     assert [world.student.get(SAVED).status_code for _ in range(6)] == [200] * 6
     assert world.student.post(APPS, json={"opportunity_id": opps["a"].id}).status_code == 201  # own budget
+
+
+def test_same_second_ordering_is_deterministic(world, opps):
+    """MySQL DATETIME has whole-second precision, so rows created within one second share a timestamp. Force that
+    situation on any database and require insertion order (oldest first / newest first) to stay correct."""
+    from datetime import datetime
+    for k in ("a", "b", "c"):
+        save(world.student, opps[k])
+    tid = track(world.student, opps["a"]).json["data"]["id"]
+    for st in ("planning_to_apply", "applied"):
+        assert world.student.patch(f"{APPS}/{tid}", json={"status": st}).status_code == 200
+    same = datetime(2026, 1, 1, 12, 0, 0)
+    db.session.query(SavedOpportunity).update({"created_at": same})
+    db.session.query(ApplicationStatusHistory).update({"created_at": same})
+    db.session.commit()
+    titles = lambda qs: [i["opportunity"]["title"] for i in world.student.get(SAVED + qs).json["data"]]  # noqa: E731
+    assert titles("?sort=saved_at&order=asc") == ["Alpha Internship", "Beta Scholarship", "Gamma Workshop"]
+    assert titles("?sort=saved_at&order=desc") == ["Gamma Workshop", "Beta Scholarship", "Alpha Internship"]
+    hist = world.student.get(f"{APPS}/{tid}").json["data"]["history"]
+    assert [h["to_status"] for h in hist] == ["interested", "planning_to_apply", "applied"]

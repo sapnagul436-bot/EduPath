@@ -1,6 +1,6 @@
 """Opportunities, categories, organizations and the review workflow."""
 from ..extensions import db
-from .base import (OpportunityStatus, PublicationStatus, SoftDeleteMixin, Status,
+from .base import (DateTime6, OpportunityStatus, PublicationStatus, SoftDeleteMixin, Status,
                    TimestampMixin, VerificationStatus, utcnow)
 
 
@@ -61,8 +61,8 @@ class OrganizationVerification(db.Model):
     status = db.Column(db.String(20), nullable=False, default=VerificationStatus.UNVERIFIED)
     reviewed_by = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
     review_note = db.Column(db.Text)
-    submitted_at = db.Column(db.DateTime, nullable=False, default=utcnow)
-    reviewed_at = db.Column(db.DateTime)
+    submitted_at = db.Column(DateTime6, nullable=False, default=utcnow)
+    reviewed_at = db.Column(DateTime6)
 
 
 opportunity_skills = db.Table(
@@ -117,8 +117,8 @@ class Opportunity(db.Model, TimestampMixin, SoftDeleteMixin):
     publication_status = db.Column(db.String(20), nullable=False, default=PublicationStatus.UNPUBLISHED, index=True)
     created_by = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
     reviewed_by = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
-    verified_at = db.Column(db.DateTime)
-    published_at = db.Column(db.DateTime)
+    verified_at = db.Column(DateTime6)
+    published_at = db.Column(DateTime6)
 
     category = db.relationship("OpportunityCategory")
     organization = db.relationship("Organization")
@@ -131,7 +131,7 @@ class Opportunity(db.Model, TimestampMixin, SoftDeleteMixin):
     eligible_degree_levels = db.relationship("OpportunityEligibleDegreeLevel", cascade="all, delete-orphan", lazy="selectin")
     eligible_semesters = db.relationship("OpportunityEligibleSemester", cascade="all, delete-orphan", lazy="selectin")
     reviews = db.relationship("OpportunityReviewHistory", cascade="all, delete-orphan",
-                              order_by="OpportunityReviewHistory.created_at", lazy="dynamic")
+                              order_by=lambda: (OpportunityReviewHistory.created_at, OpportunityReviewHistory.id), lazy="dynamic")  # id breaks same-second ties
 
     # ---- skill helpers (required flag lives in association table) ----
     def skills_by_flag(self, flags=None):
@@ -256,7 +256,7 @@ class OpportunityReviewHistory(db.Model):
     from_status = db.Column(db.String(20))
     to_status = db.Column(db.String(20))
     note = db.Column(db.Text)
-    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    created_at = db.Column(DateTime6, nullable=False, default=utcnow)
 
     def to_dict(self):
         return {"id": self.id, "opportunity_id": self.opportunity_id, "reviewer_id": self.reviewer_id,

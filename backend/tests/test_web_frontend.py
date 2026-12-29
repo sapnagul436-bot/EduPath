@@ -24,6 +24,10 @@ DYNAMIC = {  # keys built at run time: prefix -> suffixes
     "vs_": ["unverified", "verified", "rejected", "pending"],
     "role_": ["student", "organization", "reviewer", "university_admin", "super_admin"],
     "elig_": ["yes", "no", "maybe", "unknown"],
+    "rdf_": ["created_on", "action_date", "activity_date", "tracked_on", "saved_on", "registered_on"],
+    "ot_": ["company", "ngo", "government", "university", "foundation", "other", "none"],
+    "rep_t_": ["my_applications", "my_saved", "opportunities", "review_history", "reviewer_workload", "student_engagement", "organizations", "platform_summary"],
+    "rep_d_": ["my_applications", "my_saved", "opportunities", "review_history", "reviewer_workload", "student_engagement", "organizations", "platform_summary"],
 }
 
 

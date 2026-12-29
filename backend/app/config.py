@@ -37,6 +37,7 @@ class Config:
     RATELIMIT_PASSWORD_RESET = os.environ.get("RATELIMIT_PASSWORD_RESET", "5 per hour")
     RATELIMIT_RECOMMEND = os.environ.get("RATELIMIT_RECOMMEND", "60 per minute")
     RATELIMIT_ASSISTANT = os.environ.get("RATELIMIT_ASSISTANT", "20 per minute")
+    RATELIMIT_EXPORT = os.environ.get("RATELIMIT_EXPORT", "30 per hour")  # report downloads
     RATELIMIT_TRACKING = os.environ.get("RATELIMIT_TRACKING", "120 per minute")  # save/unsave/application writes
     # "closing soon and a good match" alerts: only Eligible opportunities scoring at least this (0-100)
     REMINDER_MIN_RELEVANCE = float(os.environ.get("REMINDER_MIN_RELEVANCE", "60"))
@@ -67,6 +68,18 @@ class Config:
     LLM_MODEL = os.environ.get("LLM_MODEL", "")
 
 
+def _test_database_url() -> str:
+    """TEST_DATABASE_URL, or in-memory SQLite. Under pytest-xdist each worker gets its own database (``<name>_gw0`` ...)."""
+    url = os.environ.get("TEST_DATABASE_URL")
+    if not url:
+        return "sqlite://"
+    worker = os.environ.get("PYTEST_XDIST_WORKER")
+    if worker:
+        import re
+        url = re.sub(r"(/[^/?]+)(\?|$)", lambda m: f"{m.group(1)}_{worker}{m.group(2)}", url, count=1)
+    return url
+
+
 class DevelopmentConfig(Config):
     DEBUG = True
     SECRET_KEY = os.environ.get("SECRET_KEY") or "dev-only-insecure-key"
@@ -76,8 +89,15 @@ class TestingConfig(Config):
     TESTING = True
     SECRET_KEY = "testing-secret-key"
     PASSWORD_HASH_METHOD = "pbkdf2:sha256:1000"  # test speed only; production keeps 600k iterations
-    SQLALCHEMY_DATABASE_URI = "sqlite://"
-    SQLALCHEMY_ENGINE_OPTIONS = {"connect_args": {"check_same_thread": False}}
+    # In-memory SQLite by default. TEST_DATABASE_URL (e.g. mysql+pymysql://...) runs the same suite on a real server;
+    # the database it names is dropped and recreated by the fixtures, so point it at a scratch database only.
+    SQLALCHEMY_DATABASE_URI = _test_database_url()
+    # On a real server a leaked transaction would make the next DROP TABLE wait for a metadata lock forever; fail fast
+    # with a clear lock-timeout error naming the problem instead (diagnostic guard only; it cannot hide a failure).
+    SQLALCHEMY_ENGINE_OPTIONS = ({"connect_args": {"init_command": "SET SESSION lock_wait_timeout=60"}}
+                                 if os.environ.get("TEST_DATABASE_URL", "").startswith("mysql")
+                                 else {} if os.environ.get("TEST_DATABASE_URL")
+                                 else {"connect_args": {"check_same_thread": False}})
     WTF_CSRF_ENABLED = False
     RATELIMIT_ENABLED = False
     MAIL_ENABLED = False

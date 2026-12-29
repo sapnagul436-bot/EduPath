@@ -7,6 +7,10 @@ from app.seed_demo import DEMO_PASSWORD, OPPS, STUDENTS, seed_demo
 from app.services.opportunities import is_public
 
 
+# NOTE: this module-scoped fixture owns the database for the whole file. No test in this file may also use the
+# function-scoped ``app`` fixture: on a real server (MySQL) that would be a second app on the same database, and its
+# teardown would wait forever on this fixture's open transaction. Tests that need an empty database live in
+# test_seed_demo_safety.py.
 @pytest.fixture(scope="module")
 def seeded():
     from app import create_app
@@ -33,15 +37,6 @@ def test_every_category_has_a_published_sample_and_faculties_exist(seeded):
     assert Faculty.query.count() >= 15 and Department.query.filter(Department.faculty_id.is_(None)).count() == 0
     uetm = University.query.filter_by(short_name="UETM").one()
     assert Faculty.query.filter_by(university_id=uetm.id).count() >= 3
-
-
-def test_refuses_to_load_into_a_database_that_already_has_real_data(app):
-    from app.models import University as U
-    db.session.add(U(name="Real University", short_name="REAL", country="Pakistan", city="X"))
-    db.session.commit()
-    with pytest.raises(RuntimeError, match="not empty"):
-        seed_demo()
-    assert U.query.count() == 1
 
 
 def test_every_workflow_state_is_present_and_published_ones_are_verified(seeded):

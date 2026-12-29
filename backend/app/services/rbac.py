@@ -22,7 +22,7 @@ ROLE_PERMISSIONS = {
     "super_admin": list(PERMISSIONS),
     "university_admin": ["academic.manage", "user.manage", "opportunity.create", "opportunity.review",
                          "opportunity.approve", "opportunity.publish", "analytics.view",
-                         "notification.broadcast"],
+                         "notification.broadcast", "category.manage"],
     "reviewer": ["opportunity.review", "opportunity.approve", "opportunity.create"],
     "student": [],
     "organization": ["opportunity.create"],

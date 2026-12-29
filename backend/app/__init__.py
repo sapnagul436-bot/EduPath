@@ -28,6 +28,12 @@ def create_app(config_name: str | None = None) -> Flask:
     login_manager.init_app(app)
     csrf.init_app(app)
     limiter.init_app(app)
+    if (app.config.get("RATELIMIT_ENABLED") and not app.config.get("TESTING") and not app.debug
+            and str(app.config.get("RATELIMIT_STORAGE_URI", "")).startswith("memory://")
+            and os.environ.get("FLASK_ENV", "development") == "production"):
+        app.logger.warning("RATELIMIT_STORAGE_URI is memory://: every Gunicorn worker keeps its own counters, so "
+                           "limits are multiplied by the worker count. Set it to a shared store such as "
+                           "redis://redis:6379/0 in production.")
     cors.init_app(app, resources={r"/api/*": {"origins": app.config["CORS_ORIGINS"]}},
                   supports_credentials=True)
 
@@ -45,11 +51,13 @@ def create_app(config_name: str | None = None) -> Flask:
     from .notifications import bp as notifications_bp
     from .assistant import assistant_bp
     from .analytics import analytics_bp
+    from .categories import categories_bp
+    from .reports import reports_bp
     from .web import bp as web_bp
     from .students import bp as students_bp
     from .universities import bp as academic_bp
     for bp in (auth_bp, academic_bp, students_bp, opportunities_bp, organizations_bp, recommendations_bp,
-               saved_bp, applications_bp, notifications_bp, assistant_bp, analytics_bp, web_bp):
+               saved_bp, applications_bp, notifications_bp, assistant_bp, analytics_bp, categories_bp, reports_bp, web_bp):
         app.register_blueprint(bp)
 
     @app.get("/api/v1/health")

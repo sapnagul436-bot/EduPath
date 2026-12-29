@@ -6,7 +6,7 @@ from ..extensions import db
 from ..models import Opportunity, OpportunityCategory
 from ..schemas.opportunity import OpportunityCreateIn, OpportunityPatchIn, SearchParams, TransitionIn
 from ..services import opportunities as svc
-from ..utils.api import audit, fail, ok, parse, permission_required, roles_required
+from ..utils.api import audit, fail, ok, parse, permission_required, roles_required, declares_auth
 
 bp = Blueprint("opportunities_api", __name__, url_prefix="/api/v1")
 
@@ -25,9 +25,14 @@ def _search(mode):
     return ok(items, **meta)
 
 
-def _load(oid):
-    """Opportunity visible to the caller, else None (404 — existence is not leaked)."""
-    opp = db.session.get(Opportunity, oid)
+def _load(oid, lock=False):
+    """Opportunity visible to the caller, else None (404 — existence is not leaked).
+
+    ``lock=True`` takes a row lock (``SELECT ... FOR UPDATE``; a no-op on SQLite) held until the request commits, so two
+    simultaneous edits or workflow actions on the same opportunity run one after the other and the second one sees
+    the first one's result instead of overwriting it (a double review action, a publish racing a reject).
+    """
+    opp = db.session.get(Opportunity, oid, with_for_update=True) if lock else db.session.get(Opportunity, oid)
     return opp if opp and svc.can_view(current_user, opp) else None
 
 
@@ -80,6 +85,7 @@ def get_related(oid):
 
 
 @bp.get("/opportunities/<int:oid>/history")
+@declares_auth(login=True)  # anonymous and out-of-scope callers get 404 (no enumeration)
 def get_history(oid):
     opp = _load(oid)
     if not opp or not current_user.is_authenticated or not (svc.can_manage(current_user, opp) or svc.is_owner(current_user, opp)):
@@ -102,7 +108,7 @@ def create():
 @bp.patch("/opportunities/<int:oid>")
 @permission_required("opportunity.create")
 def edit(oid):
-    opp = _load(oid)
+    opp = _load(oid, lock=True)
     if not opp:
         return _not_found()
     data, err = parse(OpportunityPatchIn)
@@ -120,7 +126,7 @@ def edit(oid):
 @bp.delete("/opportunities/<int:oid>")
 @permission_required("opportunity.create")
 def delete(oid):
-    opp = _load(oid)
+    opp = _load(oid, lock=True)
     if not opp:
         return _not_found()
     svc.delete_draft(current_user, opp)
@@ -130,12 +136,13 @@ def delete(oid):
 
 
 @bp.post("/opportunities/<int:oid>/<action>")
+@declares_auth(login=True)  # permission, scope and status are checked per action in the service
 def run_transition(oid, action):
     if action not in svc.TRANSITIONS:
         return fail("Unknown action.", 404, "not_found")
     if not current_user.is_authenticated:
         return fail("Authentication required.", 401, "unauthenticated")
-    opp = _load(oid)
+    opp = _load(oid, lock=True)
     if not opp:
         return _not_found()
     body = request.get_json(silent=True) or {}
