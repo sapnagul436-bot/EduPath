@@ -1,0 +1,180 @@
+# EduPath CI: SQLite regression suite, the same suite on real MySQL 8 + Redis, OpenAPI drift, Docker build + smoke test.
+# Nothing here deploys anything. Pull requests and pushes to feature branches run it; main is only ever changed by a
+# reviewed merge.
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sqlite:
+    name: Tests (SQLite, warnings are errors)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            streamlit_app/requirements.txt
+      - run: pip install -r requirements.txt -r streamlit_app/requirements.txt
+      - name: Full suite (includes OpenAPI drift, RBAC matrix, migration round-trip, Streamlit app)
+        run: python -m pytest -o addopts="" -W error::DeprecationWarning -p no:cacheprovider -q -rf --tb=short
+      - name: OpenAPI document is up to date
+        working-directory: backend
+        env: {DATABASE_URL: "sqlite://", SECRET_KEY: ci-only, FLASK_ENV: development, PYTHONPATH: ".:.."}
+        run: |
+          flask --app run:app export-openapi --out /tmp/openapi.json
+          diff -q /tmp/openapi.json ../docs/openapi.json
+
+  mysql:
+    name: Tests (MySQL 8 + Redis)
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root-pw
+          MYSQL_DATABASE: edupath_test
+          MYSQL_USER: edupath
+          MYSQL_PASSWORD: ci-user-pw
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pci-root-pw --silent"
+          --health-interval=10s --health-timeout=5s --health-retries=12
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd="redis-cli ping" --health-interval=10s --health-timeout=3s --health-retries=5
+    env:
+      TEST_DATABASE_URL: mysql+pymysql://edupath:ci-user-pw@127.0.0.1:3306/edupath_test?charset=utf8mb4
+      TEST_REDIS_URL: redis://127.0.0.1:6379/0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip, cache-dependency-path: "backend/requirements.txt"}
+      - run: pip install -r requirements.txt pytest-xdist==3.9.0 -r streamlit_app/requirements.txt
+      - name: Create per-worker scratch databases and grant the test user
+        run: |
+          mysql -h127.0.0.1 -uroot -pci-root-pw -e "
+            CREATE DATABASE IF NOT EXISTS edupath_test_gw0 CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+            CREATE DATABASE IF NOT EXISTS edupath_test_gw1 CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+            GRANT ALL ON \`edupath\_test%\`.* TO 'edupath'@'%'; FLUSH PRIVILEGES;
+            SELECT VERSION();"
+      - name: Migrations from empty, drift check, seed-core, seed-demo (and refusal to re-seed)
+        working-directory: backend
+        env:
+          DATABASE_URL: mysql+pymysql://edupath:ci-user-pw@127.0.0.1:3306/edupath_test?charset=utf8mb4
+          SECRET_KEY: ci-only-not-a-secret-key-0123456789
+          FLASK_ENV: development
+          PYTHONPATH: ".:.."
+        run: |
+          flask --app run db upgrade
+          flask --app run db check
+          flask --app run seed-core
+          flask --app run seed-demo
+          # a second run must change nothing (it reports that and exits 0, so it is safe in automation)
+          out=$(flask --app run seed-demo 2>&1); echo "$out"; echo "$out" | grep -q "nothing was changed"
+          flask --app run db downgrade base && flask --app run db upgrade
+      - name: Full suite on MySQL (warnings are errors) with the Redis rate-limit test enabled
+        run: python -m pytest -n 2 -o addopts="" -W error::DeprecationWarning -p no:cacheprovider -q -rf --tb=short
+
+  docker:
+    name: Docker build + compose smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile
+          tags: edupath:latest
+          load: true
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Start the stack (MySQL, Redis, web, scheduler, nginx)
+        run: |
+          cat > .env <<ENV
+          SECRET_KEY=$(openssl rand -hex 32)
+          MYSQL_PASSWORD=$(openssl rand -hex 12)
+          MYSQL_ROOT_PASSWORD=$(openssl rand -hex 12)
+          SESSION_COOKIE_SECURE=false
+          ENV
+          docker compose --env-file .env -f docker/docker-compose.yml up -d --no-build
+      - name: Wait for health through nginx
+        run: |
+          for i in $(seq 1 60); do
+            curl -fsS http://localhost:8080/api/v1/health && break
+            sleep 5
+          done
+          curl -fsS http://localhost:8080/api/v1/health
+          curl -fsS "http://localhost:8080/api/v1/opportunities?per_page=1" >/dev/null
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:8080/api/v1/auth/login -H 'Content-Type: application/json' -d '{"email":"a@b.co","password":"x"}')" = "400"  # CSRF is enforced
+          docker compose --env-file .env -f docker/docker-compose.yml ps
+      - name: Redis rate limit is shared by all Gunicorn workers (and X-Forwarded-For cannot dodge it)
+        run: |
+          B=http://localhost:8080/api/v1; J=$(mktemp)
+          T=$(curl -fsS -c $J $B/auth/csrf | python3 -c 'import sys,json;print(json.load(sys.stdin)["data"]["csrf_token"])')
+          codes=""
+          for i in $(seq 1 13); do
+            c=$(curl -s -o /dev/null -w '%{http_code}' -b $J -c $J -X POST $B/auth/login -H "X-CSRFToken: $T" \
+                -H "X-Forwarded-For: 10.9.8.$i" -H 'Content-Type: application/json' -H 'Connection: close' \
+                -d '{"email":"nobody@example.com","password":"wrong-password"}')
+            codes="$codes $c"
+          done
+          echo "login attempts:$codes"
+          # Limit is 10/minute. With one shared counter the 429s start at attempt 10 or 11 (one earlier request in the
+          # same minute may already have counted). Per-worker counters (3 workers) could not reach 10 before ~attempt 28.
+          first=$(echo $codes | tr ' ' '\n' | grep -n 429 | head -1 | cut -d: -f1)
+          echo "first 429 at attempt: ${first:-none}"
+          test -n "$first" && test "$first" -ge 10 && test "$first" -le 11
+          test "$(echo $codes | tr ' ' '\n' | tail -n +$first | grep -vc 429)" = 0   # throttled from then on
+      - name: Real superadmin sign-in and a role-scoped export through nginx
+        run: |
+          B=http://localhost:8080/api/v1; J=$(mktemp); PW="Ci-$(openssl rand -hex 8)"
+          # same working directory and import path the entrypoint uses
+          docker compose --env-file .env -f docker/docker-compose.yml exec -T -w /app/backend \
+            -e PYTHONPATH=/app/backend:/app -e EDUPATH_ADMIN_PASSWORD="$PW" web \
+            flask --app run create-superadmin --email ci-admin@example.com
+          sleep 62   # let the login-rate window from the previous step expire
+          T=$(curl -fsS -c $J $B/auth/csrf | python3 -c 'import sys,json;print(json.load(sys.stdin)["data"]["csrf_token"])')
+          curl -fsS -b $J -c $J -X POST $B/auth/login -H "X-CSRFToken: $T" -H 'Content-Type: application/json' \
+            -d "{\"email\":\"ci-admin@example.com\",\"password\":\"$PW\"}" | grep -q '"super_admin"'
+          curl -fsS -b $J $B/analytics/overview | grep -q '"success":true'
+          curl -fsS -b $J -D - -o /tmp/r.csv "$B/reports/platform-summary?format=csv" | grep -qi 'content-type: text/csv'
+          test -s /tmp/r.csv
+          # the web app pages are served by the container too
+          curl -fsS http://localhost:8080/login | grep -qi "<html"
+      - name: seed-demo is refused in production; jobs are safe to run by hand
+        run: |
+          X="docker compose --env-file .env -f docker/docker-compose.yml exec -T -w /app/backend -e PYTHONPATH=/app/backend:/app web flask --app run"
+          out=$($X seed-demo 2>&1) && { echo "$out"; echo "seed-demo must be refused in production"; exit 1; }
+          echo "$out"; echo "$out" | grep -q "Refusing to load demo data into a production configuration"
+          for job in send-deadline-reminders send-deadline-reminders send-notification-emails expire-opportunities; do
+            $X $job
+          done
+      - name: Scheduler container is alive and healthy
+        run: |
+          for i in $(seq 1 30); do
+            st=$(docker inspect -f '{{.State.Health.Status}}' edupath-scheduler-1)
+            [ "$st" = healthy ] && break; sleep 5
+          done
+          echo "scheduler health: $st"; test "$st" = healthy
+          ! docker compose --env-file .env -f docker/docker-compose.yml logs scheduler | grep -q Traceback
+      - if: failure()
+        run: docker compose --env-file .env -f docker/docker-compose.yml logs --no-color --tail=200

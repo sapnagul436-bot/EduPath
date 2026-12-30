@@ -1,0 +1,4 @@
+# Streamlit analytics app (separate from the Flask backend: it only talks to the REST API)
+streamlit==1.69.0
+pandas>=2.2
+requests>=2.32

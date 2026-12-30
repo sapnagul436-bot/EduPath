@@ -1,0 +1,82 @@
+# EduPath: MySQL 8 + web (Gunicorn) + scheduler + nginx.
+#   cp .env.example .env   (set SECRET_KEY, MYSQL_PASSWORD, MYSQL_ROOT_PASSWORD)
+#   docker compose --env-file .env -f docker/docker-compose.yml up --build
+# Then open http://localhost:8080 . For plain-HTTP local use also set SESSION_COOKIE_SECURE=false in .env
+# (production cookies are Secure by default, so browsers will not keep a session over http otherwise).
+name: edupath
+
+x-app-env: &app-env
+  FLASK_ENV: production
+  SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY (32+ random characters) in .env}
+  DATABASE_URL: mysql+pymysql://${MYSQL_USER:-edupath}:${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}@db:3306/${MYSQL_DATABASE:-edupath}?charset=utf8mb4
+  APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Karachi}
+  APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8080}
+  SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-true}
+  TRUSTED_PROXY_HOPS: "1"
+  RATELIMIT_STORAGE_URI: ${RATELIMIT_STORAGE_URI:-redis://redis:6379/0}  # shared by every Gunicorn worker
+  MAIL_ENABLED: ${MAIL_ENABLED:-false}
+  MAIL_SERVER: ${MAIL_SERVER:-}
+  MAIL_PORT: ${MAIL_PORT:-587}
+  MAIL_USERNAME: ${MAIL_USERNAME:-}
+  MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+  MAIL_FROM: ${MAIL_FROM:-no-reply@edupath.local}
+  LLM_PROVIDER: ${LLM_PROVIDER:-}
+  LLM_API_KEY: ${LLM_API_KEY:-}
+  LLM_MODEL: ${LLM_MODEL:-}
+
+services:
+  db:
+    image: mysql:8.0
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-edupath}
+      MYSQL_USER: ${MYSQL_USER:-edupath}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+    volumes: [dbdata:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]   # rate-limit counters only; losing them is harmless
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  web:
+    build: {context: .., dockerfile: docker/Dockerfile}
+    image: edupath:latest
+    environment: *app-env
+    depends_on: {db: {condition: service_healthy}, redis: {condition: service_healthy}}
+    restart: unless-stopped
+
+  scheduler:
+    image: edupath:latest
+    command: ["scheduler"]
+    environment: *app-env
+    healthcheck:   # unhealthy if the loop has not started an iteration for 15 minutes (interval is 5 minutes)
+      test: ["CMD-SHELL", "find /tmp/scheduler.heartbeat -mmin -15 | grep -q ."]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+    depends_on: {web: {condition: service_healthy}}
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:1.27-alpine
+    volumes: ["./nginx.conf:/etc/nginx/conf.d/default.conf:ro"]
+    ports: ["8080:80"]
+    depends_on: {web: {condition: service_healthy}}
+    restart: unless-stopped
+
+volumes:
+  dbdata:
