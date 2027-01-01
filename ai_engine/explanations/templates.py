@@ -6,6 +6,7 @@ from typing import List, Optional
 
 EN = {
     "intro": "Recommended because",
+    "intro_ineligible": "Related to your profile because",
     "skills": "it matches your skills ({v})",
     "interests": "it matches your interests ({v})",
     "career": "it relates to your career goals ({v})",
@@ -25,6 +26,7 @@ EN = {
 }
 UR = {
     "intro": "اس کی سفارش اس لیے کی گئی کہ",
+    "intro_ineligible": "یہ آپ کی پروفائل سے اس لیے متعلق ہے کہ",
     "skills": "یہ آپ کی مہارتوں ({v}) سے مطابقت رکھتا ہے",
     "interests": "یہ آپ کی دلچسپیوں ({v}) سے مطابقت رکھتا ہے",
     "career": "یہ آپ کے کیریئر اہداف ({v}) سے متعلق ہے",
@@ -42,6 +44,9 @@ UR = {
     "deadline": "آخری تاریخ: {v}۔",
     "and": " اور ",
 }
+# Short Urdu names for the eligibility criteria, used so a "not eligible" explanation is fully Urdu.
+UR_CRITERIA = {"university": "یونیورسٹی", "campus": "کیمپس", "department": "ڈیپارٹمنٹ", "programme": "پروگرام",
+               "degree_level": "ڈگری کی سطح", "semester": "سمسٹر", "cgpa": "سی جی پی اے"}
 LANGS = {"en": EN, "ur": UR}
 
 
@@ -67,6 +72,7 @@ def build_explanation(
     eligibility_status: str = "Eligible",
     missing_info: Optional[List[str]] = None,
     failed_checks: Optional[List[str]] = None,
+    failed_criteria: Optional[List[str]] = None,
     deadline: Optional[date] = None,
 ) -> str:
     """Compose an explanation. Unknown languages fall back to English."""
@@ -95,7 +101,7 @@ def build_explanation(
     if reasons:
         sep = "؛ " if language == "ur" else "; "
         end = "۔" if language == "ur" else "."
-        parts.append(t["intro"] + " " + sep.join(reasons) + end)
+        parts.append(t["intro_ineligible" if eligibility_status == "Not Eligible" else "intro"] + " " + sep.join(reasons) + end)
     else:
         parts.append(t["weak"])
 
@@ -104,7 +110,11 @@ def build_explanation(
         if eligibility_status == "Possibly Eligible":
             parts.append(status_tpl.format(v=", ".join(missing_info or [])))
         elif eligibility_status == "Not Eligible":
-            parts.append(status_tpl.format(v="; ".join(failed_checks or [])))
+            if language == "ur" and failed_criteria:
+                detail = "، ".join(UR_CRITERIA.get(c, c) for c in failed_criteria)
+            else:
+                detail = "; ".join(failed_checks or [])
+            parts.append(status_tpl.format(v=detail))
         else:
             parts.append(status_tpl)
     if deadline:

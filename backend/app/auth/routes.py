@@ -154,6 +154,16 @@ def me():
     return ok(data)
 
 
+@bp.get("/session")
+def session_probe():
+    """Like ``/me`` but never an error: lets pages ask "am I signed in?" without a 401 in the browser console."""
+    if not current_user.is_authenticated:
+        return ok({"authenticated": False, "user": None})
+    data = current_user.to_dict()
+    data["permissions"] = ["*"] if current_user.role_name == "super_admin" else [p.code for p in current_user.role.permissions]
+    return ok({"authenticated": True, "user": data})
+
+
 @bp.post("/password-reset/request")
 @_limit("RATELIMIT_PASSWORD_RESET")
 def reset_request():

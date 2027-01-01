@@ -65,6 +65,66 @@
   },
   "openapi": "3.0.3",
   "paths": {
+    "/api/v1/admin/audit-logs": {
+      "get": {
+        "operationId": "audit_api_list_logs_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Success (201 when a resource is created)."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not signed in."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Signed in but not permitted (role, permission, ownership or university scope)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller."
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "List logs",
+        "tags": [
+          "audit"
+        ],
+        "x-roles": [
+          "super_admin",
+          "university_admin"
+        ]
+      }
+    },
     "/api/v1/admin/categories": {
       "get": {
         "operationId": "categories_api_list_all_get",
@@ -1462,6 +1522,38 @@
           }
         ],
         "summary": "Register organization",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/session": {
+      "get": {
+        "operationId": "auth_api_session_probe_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Success (201 when a resource is created)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not found, or not visible to the caller."
+          }
+        },
+        "security": [],
+        "summary": "Like ``/me`` but never an error: lets pages ask \"am I signed in?\" without a 401 in the browser console",
         "tags": [
           "auth"
         ]
@@ -5459,6 +5551,9 @@
     },
     {
       "name": "assistant"
+    },
+    {
+      "name": "audit"
     },
     {
       "name": "auth"

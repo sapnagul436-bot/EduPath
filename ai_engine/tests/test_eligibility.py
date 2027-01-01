@@ -119,4 +119,19 @@ def test_all_checks_verified():
 
 
 def test_to_dict():
-    assert set(run(student(), opp()).to_dict()) == {"status", "reasons", "missing_info", "failed_checks"}
+    assert set(run(student(), opp()).to_dict()) == {"status", "reasons", "missing_info", "failed_checks", "checks"}
+
+
+# ---- structured checks (one entry per restriction, used by the opportunity page) ---------------------------------
+def _by(checks):
+    return {c["criterion"]: c["result"] for c in checks}
+
+
+def test_checks_report_met_not_met_and_unknown_per_criterion():
+    r = run(student(semester=5, cgpa=None), opp(eligible_semesters=[7, 8], min_cgpa=3.0))
+    assert _by(r.checks) == {"semester": "not_met", "cgpa": "unknown"}
+    assert r.status == NOT_ELIGIBLE
+
+
+def test_checks_are_empty_for_an_open_opportunity():
+    assert run(student(), opp()).checks == []

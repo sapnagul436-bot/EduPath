@@ -393,3 +393,20 @@ def test_history_is_visible_only_to_owner_and_scoped_staff(world):
         assert c.get(url).status_code == 200
     for c in (world.org2, world.student, world.admin_a, world.anon):
         assert c.get(url).status_code == 404
+
+
+# ---- duplicate detection ignores case, punctuation, spacing, a leading "the" and years -------------------------------
+def test_normalise_title_ignores_noise():
+    from app.services.opportunities import normalise_title as n
+    assert n("The Python  Internship (2027)!") == n("python internship") == "python internship"
+    assert n("Data Science 2026") != n("Data Engineering 2026")
+    assert n("") == "" and n("2027") == ""
+
+
+def test_duplicate_detection_uses_the_normalised_title(world):
+    from app.services.opportunities import _find_duplicate
+    existing = add_opp("Python Internship", "internship", provider_name="Acme Labs")
+    assert _find_duplicate("the PYTHON internship 2027!", "acme labs").id == existing.id
+    assert _find_duplicate("Python Internship", "Another Provider") is None
+    assert _find_duplicate("Python Internship", "Acme Labs", exclude_id=existing.id) is None
+    assert _find_duplicate("Java Internship", "Acme Labs") is None

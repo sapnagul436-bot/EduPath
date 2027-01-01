@@ -8,7 +8,8 @@ from ai_engine.tests.factories import TODAY, ids, opp, student
 
 REC_KEYS = {"opportunity_id", "relevance_score", "rank", "eligibility_status", "eligibility_reasons",
             "missing_info", "matching_skills", "matching_interests", "matching_department",
-            "matching_programme", "score_breakdown", "explanation"}
+            "matching_programme", "score_breakdown", "explanation",
+            "eligibility_checks", "profile_coverage", "profile_gaps"}
 
 
 def test_output_shape(engine):
@@ -350,3 +351,51 @@ def test_performance_5000_opportunities():
     elapsed = time.perf_counter() - t0
     assert elapsed < 2.0, f"took {elapsed:.2f}s"
     assert len(res["recommendations"]) == 10 and res["total_candidates"] == 5000
+
+
+# ---- wording and Urdu for not-eligible items, and profile-aware scoring -----------------------------------------
+def test_not_eligible_item_is_not_described_as_recommended(engine):
+    res = engine.recommend(student(semester=2), [opp("a", eligible_semesters=[7, 8])], include_ineligible=True)
+    text = res["recommendations"][0]["explanation"]
+    assert res["recommendations"][0]["eligibility_status"] == "Not Eligible"
+    assert not text.startswith("Recommended because")
+
+
+def test_urdu_not_eligible_reason_names_the_criterion_in_urdu(engine):
+    res = engine.recommend(student(semester=2), [opp("a", eligible_semesters=[7, 8])],
+                           include_ineligible=True, language="ur")
+    text = res["recommendations"][0]["explanation"]
+    assert "سمسٹر" in text and "semester" not in text
+
+
+def test_eligibility_checks_are_returned_per_record(engine):
+    res = engine.recommend(student(semester=2), [opp("a", eligible_semesters=[7, 8])], include_ineligible=True)
+    assert {"criterion": "semester", "result": "not_met", "detail": "7, 8"} in res["recommendations"][0]["eligibility_checks"]
+
+
+def test_sparse_profile_is_not_penalised_as_if_it_had_no_match_in_profile_aware_mode():
+    from ai_engine import RecommendationEngine, ScoringConfig
+    s = student(skills=[], interests=[], career_goals=[])
+    items = [opp("a", department_ids=[s["department_id"]])] if "department_id" in s else [opp("a")]
+    plain = RecommendationEngine(config=ScoringConfig()).recommend(s, items)["recommendations"][0]
+    adapt = RecommendationEngine(config=ScoringConfig(adapt_to_profile=True)).recommend(s, items)["recommendations"][0]
+    assert adapt["relevance_score"] >= plain["relevance_score"]
+    assert adapt["profile_coverage"] < 1 and "skills" in adapt["profile_gaps"]
+    assert adapt["relevance_score"] <= 100 * (0.6 + 0.4 * adapt["profile_coverage"]) + 1e-6  # never as sure as a full profile
+
+
+def test_full_profile_scores_identically_with_or_without_adaptation():
+    from ai_engine import RecommendationEngine, ScoringConfig
+    s = student(skills=["python"], interests=["ai"], career_goals=["engineer"], preferred_categories=["hackathons"])
+    items = [opp("a", required_skills=["python"], category="hackathons")]
+    a = RecommendationEngine(config=ScoringConfig()).recommend(s, items)["recommendations"][0]
+    b = RecommendationEngine(config=ScoringConfig(adapt_to_profile=True)).recommend(s, items)["recommendations"][0]
+    assert a["relevance_score"] == b["relevance_score"] and b["profile_coverage"] == 1.0
+
+
+def test_min_confidence_must_be_positive():
+    import pytest
+    from ai_engine import ScoringConfig
+    from ai_engine.exceptions import ConfigError
+    with pytest.raises(ConfigError):
+        ScoringConfig(min_confidence=0)

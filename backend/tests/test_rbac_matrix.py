@@ -13,7 +13,7 @@ from app.services.rbac import ROLE_PERMISSIONS
 from .opp_helpers import world  # noqa: F401
 
 PUBLIC = {  # (method, path): why it is public
-    ("GET", "/api/v1/auth/csrf"), ("POST", "/api/v1/auth/login"), ("POST", "/api/v1/auth/password-reset/confirm"),
+    ("GET", "/api/v1/auth/csrf"), ("GET", "/api/v1/auth/session"), ("POST", "/api/v1/auth/login"), ("POST", "/api/v1/auth/password-reset/confirm"),
     ("POST", "/api/v1/auth/password-reset/request"), ("POST", "/api/v1/auth/register"), ("POST", "/api/v1/auth/register-organization"),
     ("GET", "/api/v1/campuses"), ("GET", "/api/v1/departments"), ("GET", "/api/v1/faculties"), ("GET", "/api/v1/programmes"),
     ("GET", "/api/v1/universities"), ("GET", "/api/v1/universities/{uid}"), ("GET", "/api/v1/health"), ("GET", "/api/v1/openapi.json"),

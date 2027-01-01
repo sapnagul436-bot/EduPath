@@ -155,6 +155,7 @@ class SearchParams(BaseModel):
     location_type: Optional[str] = None
     deadline_from: Optional[date] = None
     deadline_to: Optional[date] = None
+    closing_within: Optional[int] = Field(default=None, ge=1, le=365, description="Only opportunities whose deadline is within this many days")
     skills: Optional[str] = Field(default=None, max_length=500, description="Comma-separated; matches any")
     sort: str = "latest"
     page: int = Field(default=1, ge=1, le=100000)

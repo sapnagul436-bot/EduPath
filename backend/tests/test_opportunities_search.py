@@ -124,13 +124,22 @@ def test_sql_injection_attempts_are_inert(world, data):
     assert len(ids(world.anon)) == 4
 
 
+def test_legacy_fixed_weights_can_be_restored_by_config(world, data, app):
+    app.config["RECOMMENDATION_ADAPT_TO_PROFILE"] = False
+    items = world.student.get("/api/v1/opportunities?sort=relevance").json["data"]
+    assert items[0]["relevance_score"] == 76.0 and items[1]["relevance_score"] == 61.0
+
+
 def test_relevance_sort_uses_student_profile(world, data):
     r = world.student.get("/api/v1/opportunities?sort=relevance")
     assert r.status_code == 200 and r.json["meta"]["relevance_applied"] is True
     items = r.json["data"]
-    # AI course matches a skill and an interest (76.0); the internship matches skill + department only (61.0)
+    # AI course matches a skill and an interest; the internship matches skill + department only
     assert [i["id"] for i in items] == [data[k].id for k in ("ai", "py", "biz", "fel")]
-    assert items[0]["relevance_score"] == 76.0 and items[1]["relevance_score"] == 61.0
+    # profile-aware scoring (default): this student gave no career goals or preferred categories, so those two
+    # components are left out and the rest re-scaled (76.0 / 61.0 under the legacy fixed weights, see next test)
+    assert items[0]["relevance_score"] == 78.52 and items[1]["relevance_score"] > 61.0
+    assert items[0]["relevance_score"] > items[1]["relevance_score"]
     assert all("relevance_score" in i for i in items)
     scores = [i["relevance_score"] for i in items if i["relevance_score"] is not None]
     assert scores == sorted(scores, reverse=True)

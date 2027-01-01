@@ -166,7 +166,7 @@
     super_admin: [["/superadmin", "nav_super"], ["/opportunities", "nav_discover"], ["/reports", "nav_reports"]],
   };
   E.me = async function () {
-    try { return await E.api("/auth/me"); } catch (e) { if (e.status === 401) return null; throw e; }
+    const s = await E.api("/auth/session"); return s.authenticated ? s.user : null;
   };
   E.logout = async function () { try { await E.api("/auth/logout", { method: "POST" }); } catch (e) { /* ignore */ } location.href = "/"; };
 

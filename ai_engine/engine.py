@@ -121,6 +121,7 @@ class RecommendationEngine:
             eligibility_status=c.elig.status,
             missing_info=c.elig.missing_info,
             failed_checks=c.elig.failed_checks,
+            failed_criteria=[k["criterion"] for k in c.elig.checks if k["result"] == "not_met"],
             deadline=opp.deadline,
         )
         return {
@@ -129,7 +130,10 @@ class RecommendationEngine:
             "rank": rank_no,
             "eligibility_status": c.elig.status,
             "eligibility_reasons": list(c.elig.reasons) + [f"Not met: {f}" for f in c.elig.failed_checks],
+            "eligibility_checks": [dict(k) for k in c.elig.checks],
             "missing_info": list(c.elig.missing_info),
+            "profile_coverage": sr.coverage,
+            "profile_gaps": list(sr.gaps or []),
             "matching_skills": list(sr.skills.matching_skills),
             "matching_interests": list(sr.matching_interests),
             "matching_department": ac.department,

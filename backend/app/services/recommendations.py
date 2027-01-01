@@ -20,9 +20,13 @@ from ..extensions import db
 from ..models import (Opportunity, OpportunityCategory, RecommendationFeedback, RecommendationLog, SavedOpportunity,
                       opportunity_skills)
 from ..models.base import OpportunityStatus as S, PublicationStatus, VerificationStatus
+from .learning import dismissed_ids, student_engine_input
 from .opportunities import RELEVANCE_CAP, is_public, make_engine, today
 
 log = logging.getLogger(__name__)
+
+
+PERSONAL_MODES = {"personalized", "department", "cross_disciplinary", "saved"}
 
 
 class RecommendationError(Exception):
@@ -90,10 +94,14 @@ def generate(user, *, mode="personalized", limit=10, include_ineligible=False, m
                                 department_id=profile.department_id, mode=mode)
     try:
         rows, flags = candidate_pool(category)
+        hidden = set()
+        if mode in PERSONAL_MODES:
+            hidden = dismissed_ids(user.id)
+            rows = [o for o in rows if o.id not in hidden]
         by_id = {str(o.id): o for o in rows}
         inputs = engine_inputs(rows, flags)
         engine = make_engine()
-        student = profile.to_engine_input()
+        student, learned = student_engine_input(profile)
         note = None
         kw = dict(top_k=limit, include_ineligible=include_ineligible, min_score=min_score, language=language)
 
@@ -132,7 +140,8 @@ def generate(user, *, mode="personalized", limit=10, include_ineligible=False, m
         elapsed = (time.perf_counter() - started) * 1000
         meta = {"mode": mode, "candidates": res.get("total_candidates", len(inputs)), "returned": len(items),
                 "excluded": res.get("total_excluded", 0), "excluded_reasons": res.get("excluded_reasons", {}),
-                "pool_truncated": len(rows) >= RELEVANCE_CAP, "processing_ms": round(elapsed, 1)}
+                "pool_truncated": len(rows) >= RELEVANCE_CAP, "processing_ms": round(elapsed, 1),
+                "dismissed_hidden": len(hidden), "learned_categories": learned}
         if note:
             meta["note"] = note
         log_row.candidates, log_row.returned, log_row.processing_ms = meta["candidates"], len(items), meta["processing_ms"]
@@ -161,7 +170,7 @@ def explain(user, opp: Opportunity) -> dict:
     profile = user.profile
     if profile is None:
         raise RecommendationError("Complete your student profile first.", 409, "profile_required")
-    res = make_engine().recommend(profile.to_engine_input(), [opp.to_engine_input()], top_k=None,
+    res = make_engine().recommend(student_engine_input(profile)[0], [opp.to_engine_input()], top_k=None,
                                            include_ineligible=True, language=user.preferred_language or None)
     if not res["recommendations"]:
         return {"opportunity_id": opp.id, "eligibility_status": "Eligibility Unknown", "personalised": True,

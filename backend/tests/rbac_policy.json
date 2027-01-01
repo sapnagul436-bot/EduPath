@@ -33,6 +33,10 @@
  "DELETE /api/v1/universities/{uid}": [
   "super_admin"
  ],
+ "GET /api/v1/admin/audit-logs": [
+  "super_admin",
+  "university_admin"
+ ],
  "GET /api/v1/admin/categories": [
   "super_admin",
   "university_admin"
@@ -60,6 +64,7 @@
  ],
  "GET /api/v1/auth/csrf": "public",
  "GET /api/v1/auth/me": "any_signed_in",
+ "GET /api/v1/auth/session": "public",
  "GET /api/v1/campuses": "public",
  "GET /api/v1/departments": "public",
  "GET /api/v1/faculties": "public",

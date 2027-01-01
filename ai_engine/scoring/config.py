@@ -25,6 +25,11 @@ class ScoringConfig:
     category: float = 0.10
     career: float = 0.05
     auto_normalize: bool = True
+    # When true, components the student gave no data for (skills, interests, career goals, preferred categories) are
+    # left out and the remaining weights are re-scaled, then discounted by ``min_confidence`` .. 1 according to how
+    # much of the profile was available. Off by default so scores stay comparable with earlier versions.
+    adapt_to_profile: bool = False
+    min_confidence: float = 0.6
     required_skill_weight: float = 1.0
     preferred_skill_weight: float = 0.5
     fallback_skill_confidence: float = 0.7  # multiplier when skills are inferred from free text
@@ -52,6 +57,8 @@ class ScoringConfig:
                 raise ConfigError(f"{name} must not be negative")
         if self.required_skill_weight + self.preferred_skill_weight <= 0:
             raise ConfigError("skill weights must not both be zero")
+        if not 0 < self.min_confidence <= 1:
+            raise ConfigError("min_confidence must be within (0, 1]")
         if not 0 <= self.fallback_skill_confidence <= 1:
             raise ConfigError("fallback_skill_confidence must be within 0..1")
         for name in ("interest_saturation", "career_saturation", "fallback_skill_saturation"):
